@@ -1,0 +1,25 @@
+[project]
+name = "dream-come-true"
+version = "0.1.0"
+description = "Backend API for the Dream Come True project"
+authors = [
+    {name = "Artem Yur",email = "artemonodon@gmail.com"}
+]
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "django (>=6.1.4,<7.0.0)",
+    "djangorestframework (>=3.18.3,<4.0.0)",
+    "python-dotenv (>=1.2.4,<2.0.0)",
+    "django-cors-headers (>=4.9.0,<5.0.0)",
+    "django-filter (>=26.2,<27.0)",
+    "drf-spectacular (>=0.30.0,<0.31.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.poetry]
+package-mode = false
