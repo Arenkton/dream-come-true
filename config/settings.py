@@ -110,10 +110,7 @@ AUTH_PASSWORD_VALIDATORS = [
         },
     },
     {
-        "NAME": (
-            "django.contrib.auth.password_validation."
-            "MinimumLengthValidator"
-        ),
+        "NAME": "users.validators.PasswordPolicyValidator",
     },
     {
         "NAME": (
@@ -121,14 +118,7 @@ AUTH_PASSWORD_VALIDATORS = [
             "CommonPasswordValidator"
         ),
     },
-    {
-        "NAME": (
-            "django.contrib.auth.password_validation."
-            "NumericPasswordValidator"
-        ),
-    },
 ]
-
 
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/

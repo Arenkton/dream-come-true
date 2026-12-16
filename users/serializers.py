@@ -1,13 +1,21 @@
-from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import(
+    ImproperlyConfigured,
+    ValidationError,
+)
 
 from google.auth.exceptions import GoogleAuthError, TransportError
 from rest_framework.exceptions import APIException
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.db import IntegrityError, transaction
 
 from rest_framework import serializers
 
+from users.validators import (
+    EMAIL_PATTERN,
+    validate_person_name,
+)
 from users.services.google import (
     get_or_create_google_user,
     verify_google_token,
@@ -18,18 +26,32 @@ User = get_user_model()
 
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(
+        max_length=254,
+        trim_whitespace=False,
+    )
+
     fullName = serializers.CharField(
         source="full_name",
-        max_length=150,
+        min_length=2,
+        max_length=50,
+        trim_whitespace=True,
+        validators=[validate_person_name],
     )
 
     password = serializers.CharField(
         write_only=True,
+        min_length=8,
+        max_length=128,
+        trim_whitespace=False,
         style={"input_type": "password"},
     )
 
     confirmPassword = serializers.CharField(
         write_only=True,
+        min_length=8,
+        max_length=128,
+        trim_whitespace=False,
         style={"input_type": "password"},
     )
 
@@ -44,6 +66,26 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ("id",)
 
+    def validate_email(self, value):
+        if not EMAIL_PATTERN.fullmatch(value):
+            raise serializers.ValidationError(
+                "Invalid email format."
+            )
+
+        if len(value.split("@")[0]) > 64:
+            raise serializers.ValidationError(
+                "Invalid email format."
+            )
+
+        email = value.lower()
+
+        if User.objects.filter(email__iexact=email).exists():
+            raise serializers.ValidationError(
+                "This email is already registered."
+            )
+
+        return email
+
     def validate(self, attrs):
         if attrs["password"] != attrs["confirmPassword"]:
             raise serializers.ValidationError(
@@ -51,24 +93,44 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             )
 
         user = User(
-            email=attrs.get("email", ""),
-            full_name=attrs.get("full_name", ""),
+            email=attrs.get("email"),
+            full_name=attrs.get("full_name"),
         )
 
-        validate_password(attrs["password"], user=user)
+        try:
+            validate_password(attrs["password"], user=user)
+        except ValidationError as error:
+            raise serializers.ValidationError(
+                {"password": error.messages}
+            ) from error
 
         return attrs
 
 
     def create(self, validated_data):
         validated_data.pop("confirmPassword")
-        return User.objects.create_user(**validated_data)
+
+        try:
+            with transaction.atomic():
+                return User.objects.create_user(**validated_data)
+        except IntegrityError as error:
+            if User.objects.filter(
+                email__iexact=validated_data["email"]
+            ).exists():
+                raise serializers.ValidationError(
+                    {"email": "This email is already registered."}
+                ) from error
+
+            raise
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
     fullName = serializers.CharField(
         source="full_name",
-        max_length=150,
+        min_length=2,
+        max_length=50,
+        trim_whitespace=True,
+        validators=[validate_person_name],
     )
 
     class Meta:
@@ -79,7 +141,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "fullName",
             "is_staff",
         )
-        read_only_fields = ("id", "is_staff")
+        read_only_fields = ("id", "email", "is_staff")
 
 
 class GoogleAuthUnavailable(APIException):

@@ -1,7 +1,9 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.db.models.functions import Lower
 
 from users.managers import UserManager
+
 
 class User(AbstractUser):
     username = None
@@ -9,7 +11,7 @@ class User(AbstractUser):
     last_name = None
 
     email = models.EmailField(unique=True)
-    full_name = models.CharField(max_length=150)
+    full_name = models.CharField(max_length=50)
     is_active = models.BooleanField(default=False)
     google_sub = models.CharField(
         max_length=255,
@@ -22,6 +24,14 @@ class User(AbstractUser):
     REQUIRED_FIELDS = ["full_name"]
 
     objects = UserManager()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                Lower("email"),
+                name="unique_user_email_case_insensitive",
+            ),
+        ]
 
     def get_full_name(self):
         return self.full_name
