@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     'django_filters',
     'drf_spectacular',
     'users',
+    'rest_framework_simplejwt.token_blacklist',
 ]
 
 MIDDLEWARE = [

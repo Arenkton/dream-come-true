@@ -1,6 +1,9 @@
 from django.urls import path
 
-from rest_framework_simplejwt.views import TokenRefreshView
+from rest_framework_simplejwt.views import (
+    TokenBlacklistView,
+    TokenRefreshView,
+)
 
 from users.views import (
     UserRegistrationView,
@@ -53,6 +56,11 @@ urlpatterns = [
         "password/reset/confirm/",
         PasswordResetConfirmView.as_view(),
         name="password-reset-confirm",
+    ),
+    path(
+        "logout/",
+        TokenBlacklistView.as_view(),
+        name="logout",
     ),
 ]
 
