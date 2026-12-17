@@ -5,6 +5,7 @@ from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
+from django.db import transaction
 
 from drf_spectacular.utils import extend_schema
 from rest_framework.exceptions import ValidationError, PermissionDenied
@@ -22,11 +23,19 @@ from users.serializers import (
     GoogleTokenSerializer,
     GoogleChallengeSerializer,
 )
-
+from users.services.email import send_verification_email
 
 class UserRegistrationView(generics.CreateAPIView):
     serializer_class = UserRegistrationSerializer
     permission_classes = (AllowAny,)
+
+    def perform_create(self, serializer):
+        user = serializer.save()
+
+        transaction.on_commit(
+            lambda: send_verification_email(user),
+            robust=True,
+        )
 
 
 @method_decorator(never_cache, name="dispatch")
