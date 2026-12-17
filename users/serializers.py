@@ -11,6 +11,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.db import IntegrityError, transaction
 from django.core.signing import BadSignature, SignatureExpired
+from django.contrib.auth.tokens import default_token_generator
+from django.utils.encoding import force_str
+from django.utils.http import urlsafe_base64_decode
 
 from rest_framework import serializers
 
@@ -263,3 +266,85 @@ class PasswordResetRequestSerializer(serializers.Serializer):
 
 class PasswordResetResponseSerializer(serializers.Serializer):
     detail = serializers.CharField()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    uid = serializers.CharField(max_length=128)
+    token = serializers.CharField(max_length=256)
+
+    password = serializers.CharField(
+        write_only=True,
+        min_length=8,
+        max_length=128,
+        trim_whitespace=False,
+        style={"input_type": "password"},
+    )
+
+    confirmPassword = serializers.CharField(
+        write_only=True,
+        min_length=8,
+        max_length=128,
+        trim_whitespace=False,
+        style={"input_type": "password"},
+    )
+
+    def validate(self, attrs):
+        if attrs["password"] != attrs["confirmPassword"]:
+            raise serializers.ValidationError(
+                {"confirmPassword": "Passwords do not match."}
+            )
+
+        try:
+            user_id = int(force_str(urlsafe_base64_decode(attrs["uid"])))
+
+            if not 0 < user_id < 2**63:
+                raise ValueError
+
+            user = User.objects.get(
+                pk=user_id,
+                is_active=True,
+                is_email_verified=True,
+            )
+
+        except (ValueError, TypeError, User.DoesNotExist) as error:
+            raise serializers.ValidationError(
+                {"token": "Invalid or expired reset link."}
+            ) from error
+
+        if (
+            not user.has_usable_password()
+            or not default_token_generator.check_token(user, attrs["token"])
+        ):
+            raise serializers.ValidationError(
+                {"token": "Invalid or expired reset link."}
+            )
+
+        try:
+            validate_password(attrs["password"], user=user)
+        except ValidationError as error:
+            raise serializers.ValidationError(
+                {"password": error.messages}
+            ) from error
+
+        attrs["user"] = user
+        return attrs
+
+    def create(self, validated_data):
+        user = validated_data["user"]
+        old_password_hash = user.password
+
+        user.set_password(validated_data["password"])
+
+        updated = User.objects.filter(
+            pk=user.pk,
+            password=old_password_hash,
+            is_active=True,
+            is_email_verified=True,
+        ).update(password=user.password)
+
+        if not updated:
+            raise serializers.ValidationError(
+                {"token": "Invalid or expired reset link."}
+            )
+
+        return user

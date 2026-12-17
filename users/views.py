@@ -33,6 +33,7 @@ from users.serializers import (
     UserLoginSerializer,
     PasswordResetRequestSerializer,
     PasswordResetResponseSerializer,
+    PasswordResetConfirmSerializer,
 )
 from users.services.email import (
     send_verification_email,
@@ -182,4 +183,25 @@ class PasswordResetRequestView(APIView):
                 "If an eligible account exists, "
                 "a password reset link has been sent."
             )
+        })
+
+
+class PasswordResetConfirmView(APIView):
+    permission_classes = (AllowAny,)
+    authentication_classes = ()
+    throttle_classes = (PasswordResetThrottle,)
+
+    @extend_schema(
+        request=PasswordResetConfirmSerializer,
+        responses=PasswordResetResponseSerializer,
+    )
+    def post(self, request):
+        serializer = PasswordResetConfirmSerializer(
+            data=request.data
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response({
+            "detail": "Password successfully reset."
         })
