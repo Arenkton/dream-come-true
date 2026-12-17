@@ -13,9 +13,9 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView
 
 from rest_framework import generics
-from rest_framework.permissions import AllowAny
 
 from users.serializers import (
     UserRegistrationSerializer,
@@ -24,8 +24,10 @@ from users.serializers import (
     GoogleChallengeSerializer,
     EmailVerificationSerializer,
     EmailVerificationResponseSerializer,
+    UserLoginSerializer,
 )
 from users.services.email import send_verification_email
+
 
 class UserRegistrationView(generics.CreateAPIView):
     serializer_class = UserRegistrationSerializer
@@ -117,3 +119,7 @@ class EmailVerificationView(APIView):
         result = serializer.save()
 
         return Response(result)
+
+
+class UserLoginView(TokenObtainPairView):
+    serializer_class = UserLoginSerializer

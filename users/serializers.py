@@ -5,6 +5,7 @@ from django.core.exceptions import(
 
 from google.auth.exceptions import GoogleAuthError, TransportError
 from rest_framework.exceptions import APIException
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
@@ -107,7 +108,6 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             ) from error
 
         return attrs
-
 
     def create(self, validated_data):
         validated_data.pop("confirmPassword")
@@ -245,3 +245,10 @@ class EmailVerificationSerializer(serializers.Serializer):
 
 class EmailVerificationResponseSerializer(serializers.Serializer):
     detail = serializers.CharField()
+
+
+class UserLoginSerializer(TokenObtainPairSerializer):
+
+    def validate(self, attrs):
+        attrs["email"] = attrs["email"].strip().lower()
+        return super().validate(attrs)

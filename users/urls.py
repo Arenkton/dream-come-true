@@ -7,6 +7,7 @@ from users.views import (
     GoogleChallengeView,
     GoogleAuthView,
     EmailVerificationView,
+    UserLoginView,
 )
 
 
@@ -35,6 +36,11 @@ urlpatterns = [
         "verify-email/",
         EmailVerificationView.as_view(),
         name="verify-email",
+    ),
+    path(
+        "login/",
+        UserLoginView.as_view(),
+        name="login",
     ),
 ]
 
