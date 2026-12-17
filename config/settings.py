@@ -230,3 +230,10 @@ EMAIL_VERIFICATION_URL = os.getenv(
     "EMAIL_VERIFICATION_URL",
     "",
 )
+
+PASSWORD_RESET_URL = os.getenv(
+    "PASSWORD_RESET_URL",
+    "",
+)
+
+PASSWORD_RESET_TIMEOUT = 60 * 60

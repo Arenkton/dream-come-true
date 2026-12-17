@@ -1,4 +1,4 @@
-from django.core.exceptions import(
+from django.core.exceptions import (
     ImproperlyConfigured,
     ValidationError,
 )
@@ -252,3 +252,14 @@ class UserLoginSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
         attrs["email"] = attrs["email"].strip().lower()
         return super().validate(attrs)
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+
+    def validate_email(self, value):
+        return value.lower()
+
+
+class PasswordResetResponseSerializer(serializers.Serializer):
+    detail = serializers.CharField()

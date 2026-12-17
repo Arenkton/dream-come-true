@@ -1,11 +1,17 @@
+import logging
 from secrets import token_urlsafe
 from time import time
+from hashlib import sha256
+from smtplib import SMTPException
 
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.db import transaction
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from rest_framework.throttling import AnonRateThrottle
 
 from drf_spectacular.utils import extend_schema
 from rest_framework.exceptions import ValidationError, PermissionDenied
@@ -25,8 +31,17 @@ from users.serializers import (
     EmailVerificationSerializer,
     EmailVerificationResponseSerializer,
     UserLoginSerializer,
+    PasswordResetRequestSerializer,
+    PasswordResetResponseSerializer,
 )
-from users.services.email import send_verification_email
+from users.services.email import (
+    send_verification_email,
+    send_password_reset_email,
+)
+
+
+User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 class UserRegistrationView(generics.CreateAPIView):
@@ -123,3 +138,48 @@ class EmailVerificationView(APIView):
 
 class UserLoginView(TokenObtainPairView):
     serializer_class = UserLoginSerializer
+
+
+class PasswordResetThrottle(AnonRateThrottle):
+    rate = "5/min"
+
+
+class PasswordResetRequestView(APIView):
+    permission_classes = (AllowAny,)
+    authentication_classes = ()
+    throttle_classes = (PasswordResetThrottle,)
+
+    @extend_schema(
+        request=PasswordResetRequestSerializer,
+        responses=PasswordResetResponseSerializer,
+    )
+    def post(self, request):
+        serializer = PasswordResetRequestSerializer(
+            data=request.data
+        )
+        serializer.is_valid(raise_exception=True)
+
+        email = serializer.validated_data["email"]
+
+        email_hash = sha256(email.encode()).hexdigest()
+        cache_key = f"password-reset:{email_hash}"
+
+        if cache.add(cache_key, True, timeout=60):
+            user = User.objects.filter(
+                email__iexact=email,
+                is_active=True,
+                is_email_verified=True,
+            ).first()
+
+            if user and user.has_usable_password():
+                try:
+                    send_password_reset_email(user)
+                except (SMTPException, OSError):
+                    logger.error("Password reset email delivery failed.")
+
+        return Response({
+            "detail": (
+                "If an eligible account exists, "
+                "a password reset link has been sent."
+            )
+        })

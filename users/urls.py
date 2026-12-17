@@ -8,6 +8,7 @@ from users.views import (
     GoogleAuthView,
     EmailVerificationView,
     UserLoginView,
+    PasswordResetRequestView,
 )
 
 
@@ -41,6 +42,11 @@ urlpatterns = [
         "login/",
         UserLoginView.as_view(),
         name="login",
+    ),
+    path(
+        "password/reset/",
+        PasswordResetRequestView.as_view(),
+        name="password-reset",
     ),
 ]
 
