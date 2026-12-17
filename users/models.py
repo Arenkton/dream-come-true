@@ -13,6 +13,7 @@ class User(AbstractUser):
     email = models.EmailField(unique=True)
     full_name = models.CharField(max_length=50)
     is_active = models.BooleanField(default=False)
+    is_email_verified = models.BooleanField(default=False)
     google_sub = models.CharField(
         max_length=255,
         unique=True,

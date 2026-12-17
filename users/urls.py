@@ -6,6 +6,7 @@ from users.views import (
     UserRegistrationView,
     GoogleChallengeView,
     GoogleAuthView,
+    EmailVerificationView,
 )
 
 
@@ -29,6 +30,11 @@ urlpatterns = [
         "token/refresh/",
         TokenRefreshView.as_view(),
         name="token-refresh",
+    ),
+    path(
+        "verify-email/",
+        EmailVerificationView.as_view(),
+        name="verify-email",
     ),
 ]
 

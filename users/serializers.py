@@ -9,6 +9,7 @@ from rest_framework.exceptions import APIException
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.db import IntegrityError, transaction
+from django.core.signing import BadSignature, SignatureExpired
 
 from rest_framework import serializers
 
@@ -20,6 +21,7 @@ from users.services.google import (
     get_or_create_google_user,
     verify_google_token,
 )
+from users.tokens import verify_email_verification_token
 
 
 User = get_user_model()
@@ -191,3 +193,55 @@ class GoogleTokenSerializer(serializers.Serializer):
 class GoogleChallengeSerializer(serializers.Serializer):
     csrfToken = serializers.CharField()
     nonce = serializers.CharField()
+
+
+class EmailVerificationSerializer(serializers.Serializer):
+    token = serializers.CharField(
+        write_only=True,
+        trim_whitespace=False,
+    )
+
+    def validate_token(self, value):
+        try:
+            token_data = verify_email_verification_token(value)
+
+        except SignatureExpired as error:
+            raise serializers.ValidationError(
+                "Verification link has expired."
+            ) from error
+
+        except BadSignature as error:
+            raise serializers.ValidationError(
+                "Invalid verification token."
+            ) from error
+
+        return token_data
+
+    def create(self, validated_data):
+        token_data = validated_data["token"]
+
+        updated = User.objects.filter(
+            pk=token_data["user_id"],
+            email=token_data["email"],
+            is_active=False,
+            is_email_verified=False,
+            google_sub__isnull=True,
+            is_staff=False,
+            is_superuser=False,
+        ).update(
+            is_active=True,
+            is_email_verified=True,
+        )
+
+        if updated != 1:
+            raise serializers.ValidationError(
+                {"token": "Invalid or already used verification link."}
+            )
+
+        return {
+            "detail": "Email successfully verified."
+        }
+
+
+class EmailVerificationResponseSerializer(serializers.Serializer):
+    detail = serializers.CharField()

@@ -190,6 +190,37 @@ if DEBUG:
         },
     }
 
+# Email configuration
+
+EMAIL_USE_CONSOLE = (
+    os.getenv("EMAIL_USE_CONSOLE", str(DEBUG)).lower() == "true"
+)
+
+if EMAIL_USE_CONSOLE:
+    MAILERS = {
+        "default": {
+            "BACKEND": (
+                "django.core.mail.backends.console.EmailBackend"
+            ),
+        },
+    }
+else:
+    MAILERS = {
+        "default": {
+            "BACKEND": (
+                "django.core.mail.backends.smtp.EmailBackend"
+            ),
+            "OPTIONS": {
+                "host": os.environ["SMTP_HOST"],
+                "port": int(os.getenv("SMTP_PORT", "587")),
+                "username": os.environ["SMTP_USERNAME"],
+                "password": os.environ["SMTP_PASSWORD"],
+                "use_tls": True,
+                "timeout": 15,
+            },
+        },
+    }
+
 DEFAULT_FROM_EMAIL = os.getenv(
     "DEFAULT_FROM_EMAIL",
     "noreply@example.com",

@@ -22,6 +22,8 @@ from users.serializers import (
     GoogleAuthSerializer,
     GoogleTokenSerializer,
     GoogleChallengeSerializer,
+    EmailVerificationSerializer,
+    EmailVerificationResponseSerializer,
 )
 from users.services.email import send_verification_email
 
@@ -96,3 +98,22 @@ class GoogleAuthView(APIView):
             "access": str(refresh.access_token),
             "refresh": str(refresh),
         })
+
+
+class EmailVerificationView(APIView):
+    permission_classes = (AllowAny,)
+    authentication_classes = ()
+
+    @extend_schema(
+        request=EmailVerificationSerializer,
+        responses=EmailVerificationResponseSerializer,
+    )
+    def post(self, request):
+        serializer = EmailVerificationSerializer(
+            data=request.data
+        )
+        serializer.is_valid(raise_exception=True)
+
+        result = serializer.save()
+
+        return Response(result)
