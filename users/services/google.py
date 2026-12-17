@@ -68,6 +68,7 @@ def get_or_create_google_user(google_data):
                 full_name=full_name,
                 google_sub=google_sub,
                 is_active=True,
+                is_email_verified=True,
             )
     except IntegrityError as error:
         raise ValueError(
