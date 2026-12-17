@@ -58,7 +58,7 @@ def get_or_create_google_user(google_data):
 
     full_name = google_data.get("name", "").strip()
 
-    if not full_name or len(full_name) > 150:
+    if not full_name or len(full_name) > User._meta.get_field("full_name").max_length:
         raise ValueError("Invalid Google account name.")
 
     try:
