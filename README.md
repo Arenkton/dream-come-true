@@ -225,6 +225,130 @@ withCredentials: true
 | JWT_REFRESH_COOKIE_SAMESITE | Lax |
 
 Use HTTPS and secure cookies in deployed environments.
+
+## User Profile
+
+The application supports personal profile management,
+avatar uploads, delivery information and profile completion tracking.
+
+### Profile endpoints
+
+Base URL: `/api/v1/auth/`
+
+| Method | Endpoint | Description | Authentication |
+|--------|----------|-------------|----------------|
+| GET | `me/` | Retrieve current user profile | Required |
+| PATCH | `me/` | Update current user profile | Required |
+| GET | `profile/choices/` | Retrieve regions and recipient categories | Public |
+
+### Profile fields
+
+| Field | Type | Required for profile completion |
+|-------|------|--------------------------------|
+| firstName | String | Yes |
+| lastName | String | Yes |
+| email | String (read-only) | Yes |
+| avatar | Image | No |
+| phone | String | Yes |
+| birthDate | Date | Yes |
+| recipientCategory | String | Yes |
+| region | String | Yes |
+| city | String | Yes |
+| address | String | Yes |
+| novaPostBranch | Integer | Yes |
+| bio | String | No |
+
+### Profile update example
+
+**PATCH** `/api/v1/auth/me/`
+
+```json
+{
+    "firstName": "Олена",
+    "lastName": "Коваль",
+    "phone": "+380671234567",
+    "birthDate": "1998-07-12",
+    "recipientCategory": "idp",
+    "region": "lviv",
+    "city": "Львів",
+    "address": "Вулиця Шевченка, 15",
+    "novaPostBranch": 12,
+    "bio": "Викладаю музику"
+}
+```
+
+Partial updates are supported. Only submitted fields are updated.
+
+### Profile validation
+
+- Phone numbers must use international format.
+- Birth dates cannot be in the future.
+- Nova Post branch numbers must be between 1 and 99999.
+- Regions and recipient categories must match predefined choices.
+- Full name is synchronized when both first and last names are provided.
+
+### Profile completion
+
+The API returns two calculated fields:
+
+- `isComplete` – indicates whether all required profile fields are filled.
+- `canSubmitWish` – indicates profile eligibility for wish submission.
+
+Avatar and biography are optional.
+
+### Avatar management
+
+Supported formats: JPG, JPEG, PNG.
+
+Maximum file size: 5 MB.
+
+Use `multipart/form-data` to upload or replace an avatar.
+
+To remove an avatar, send a JSON PATCH request:
+
+```json
+{
+    "avatar": null
+}
+```
+
+### Available profile choices
+
+**GET** `/api/v1/auth/profile/choices/`
+
+Returns available Ukrainian regions and recipient categories
+as arrays of value-label pairs.
+
+Recipient categories:
+
+| Value | Label |
+|-------|-------|
+| idp | ВПО |
+| elderly | Людина поважного віку |
+| child | Дитина через законного представника |
+
+### Media storage
+
+The application supports local file storage and Amazon S3.
+
+| Variable | Description |
+|----------|-------------|
+| AWS_STORAGE_BUCKET_NAME | S3 bucket name |
+| AWS_S3_REGION_NAME | AWS region |
+| AWS_LOCATION | Storage prefix |
+
+When AWS_STORAGE_BUCKET_NAME is empty, uploaded files
+are stored locally in the media directory.
+
+AWS credentials are provided through the deployment
+environment or an IAM role.
+
+### Django Admin
+
+Administrators can manage user accounts and related
+profiles through a single administration interface
+using Django StackedInline.
+
 ## Running Tests
 
 ```bash

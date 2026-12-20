@@ -19,6 +19,7 @@ from rest_framework import serializers
 
 from users.validators import (
     EMAIL_PATTERN,
+    validate_birth_date,
     validate_person_name,
 )
 from users.services.google import (
@@ -26,6 +27,7 @@ from users.services.google import (
     verify_google_token,
 )
 from users.tokens import verify_email_verification_token
+from users.models import Profile
 
 
 User = get_user_model()
@@ -130,23 +132,117 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
+    id = serializers.IntegerField(
+        source="user.id",
+        read_only=True,
+    )
+    email = serializers.EmailField(
+        source="user.email",
+        read_only=True,
+    )
     fullName = serializers.CharField(
-        source="full_name",
-        min_length=2,
+        source="user.full_name",
+        read_only=True,
+    )
+    firstName = serializers.CharField(
+        source="first_name",
         max_length=50,
-        trim_whitespace=True,
+        required=False,
+        allow_blank=True,
         validators=[validate_person_name],
+    )
+    lastName = serializers.CharField(
+        source="last_name",
+        max_length=50,
+        required=False,
+        allow_blank=True,
+        validators=[validate_person_name],
+    )
+    birthDate = serializers.DateField(
+        source="birth_date",
+        required=False,
+        allow_null=True,
+        validators=[validate_birth_date],
+    )
+    recipientCategory = serializers.ChoiceField(
+        source="recipient_category",
+        choices=Profile.RecipientCategory.choices,
+        required=False,
+        allow_blank=True,
+    )
+    novaPostBranch = serializers.IntegerField(
+        source="nova_post_branch",
+        min_value=1,
+        max_value=99999,
+        required=False,
+        allow_null=True,
+    )
+    isEmailVerified = serializers.BooleanField(
+        source="user.is_email_verified",
+        read_only=True,
+    )
+    isComplete = serializers.BooleanField(
+        source="is_complete",
+        read_only=True,
+    )
+    canSubmitWish = serializers.BooleanField(
+        source="can_submit_wish",
+        read_only=True,
+    )
+    isStaff = serializers.BooleanField(
+        source="user.is_staff",
+        read_only=True,
     )
 
     class Meta:
-        model = User
+        model = Profile
         fields = (
             "id",
             "email",
             "fullName",
-            "is_staff",
+            "firstName",
+            "lastName",
+            "avatar",
+            "phone",
+            "birthDate",
+            "recipientCategory",
+            "region",
+            "city",
+            "address",
+            "novaPostBranch",
+            "bio",
+            "isEmailVerified",
+            "isComplete",
+            "canSubmitWish",
+            "isStaff",
         )
-        read_only_fields = ("id", "email", "is_staff")
+        extra_kwargs = {
+            "avatar": {
+                "required": False,
+                "allow_null": True,
+            },
+        }
+
+    def update(self, instance, validated_data):
+        old_avatar = instance.avatar
+        avatar_changed = "avatar" in validated_data
+
+        instance = super().update(instance, validated_data)
+
+        if (
+                avatar_changed
+                and old_avatar
+                and old_avatar.name != instance.avatar.name
+        ):
+            storage = old_avatar.storage
+            old_name = old_avatar.name
+
+            transaction.on_commit(
+                lambda: storage.delete(old_name),
+                robust=True,
+            )
+
+        return instance
 
 
 class GoogleAuthUnavailable(APIException):
@@ -351,3 +447,13 @@ class AccessTokenSerializer(serializers.Serializer):
 
 class CSRFTokenSerializer(serializers.Serializer):
     csrfToken = serializers.CharField()
+
+
+class ChoiceSerializer(serializers.Serializer):
+    value = serializers.CharField()
+    label = serializers.CharField()
+
+
+class ProfileChoicesSerializer(serializers.Serializer):
+    regions = ChoiceSerializer(many=True)
+    recipientCategories = ChoiceSerializer(many=True)

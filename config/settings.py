@@ -51,7 +51,7 @@ INSTALLED_APPS = [
     'corsheaders',
     'django_filters',
     'drf_spectacular',
-    'users',
+    'users.apps.UsersConfig',
     'rest_framework_simplejwt.token_blacklist',
 ]
 
@@ -142,6 +142,34 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+# Media files and AWS S3 storage
+
+AWS_STORAGE_BUCKET_NAME = os.getenv("AWS_STORAGE_BUCKET_NAME")
+
+if AWS_STORAGE_BUCKET_NAME:
+    STORAGES = {
+        "default": {
+            "BACKEND": "storages.backends.s3.S3Storage",
+        },
+        "staticfiles": {
+            "BACKEND": (
+                "django.contrib.staticfiles.storage."
+                "StaticFilesStorage"
+            ),
+        },
+    }
+
+    AWS_S3_REGION_NAME = os.getenv(
+        "AWS_S3_REGION_NAME", "eu-north-1"
+    )
+    AWS_LOCATION = os.getenv("AWS_LOCATION", "uploads")
+    AWS_S3_FILE_OVERWRITE = False
+    AWS_DEFAULT_ACL = None
+    AWS_QUERYSTRING_AUTH = False
+
+else:
+    MEDIA_URL = "/media/"
+    MEDIA_ROOT = BASE_DIR / "media"
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
@@ -175,6 +203,7 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "REST API for the Dream Come True project",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "COMPONENT_SPLIT_REQUEST": True,
 }
 
 AUTH_USER_MODEL = "users.User"

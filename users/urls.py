@@ -11,6 +11,8 @@ from users.views import (
     CSRFTokenView,
     CookieTokenRefreshView,
     UserLogoutView,
+    UserProfileView,
+    ProfileChoicesView,
 )
 
 
@@ -64,6 +66,16 @@ urlpatterns = [
         "csrf/",
         CSRFTokenView.as_view(),
         name="csrf-token",
+    ),
+    path(
+        "me/",
+        UserProfileView.as_view(),
+        name="me",
+    ),
+    path(
+        "profile/choices/",
+        ProfileChoicesView.as_view(),
+        name="profile-choices",
     ),
 ]
 

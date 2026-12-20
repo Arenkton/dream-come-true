@@ -14,9 +14,12 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from rest_framework.throttling import AnonRateThrottle
 
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import (
+    extend_schema,
+    extend_schema_view,
+)
 from rest_framework.exceptions import ValidationError, PermissionDenied
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -27,6 +30,11 @@ from rest_framework_simplejwt.views import (
 from rest_framework_simplejwt.exceptions import (
     InvalidToken,
     TokenError,
+)
+from rest_framework.parsers import (
+    FormParser,
+    JSONParser,
+    MultiPartParser,
 )
 
 from rest_framework import generics
@@ -48,11 +56,14 @@ from users.serializers import (
     PasswordResetConfirmSerializer,
     AccessTokenSerializer,
     CSRFTokenSerializer,
+    UserProfileSerializer,
+    ProfileChoicesSerializer,
 )
 from users.services.email import (
     send_verification_email,
     send_password_reset_email,
 )
+from users.models import Profile
 
 
 User = get_user_model()
@@ -318,3 +329,86 @@ class CSRFTokenView(APIView):
         return Response({
             "csrfToken": get_token(request),
         })
+
+
+@extend_schema_view(
+    get=extend_schema(
+        summary="Get current user profile",
+        description=(
+            "Retrieve the authenticated user's profile "
+            "and profile completion status."
+        ),
+        tags=["Profile"],
+        responses={200: UserProfileSerializer},
+    ),
+    patch=extend_schema(
+        summary="Update current user profile",
+        description=(
+            "Partially update the authenticated user's profile. "
+            "Use application/json for text fields or "
+            "multipart/form-data to upload an avatar. "
+            "Supported image formats: JPG, JPEG, PNG. "
+            "Maximum image size: 5 MB."
+        ),
+        tags=["Profile"],
+        responses={200: UserProfileSerializer},
+    ),
+)
+class UserProfileView(generics.RetrieveUpdateAPIView):
+    serializer_class = UserProfileSerializer
+    permission_classes = (IsAuthenticated,)
+    parser_classes = (JSONParser, MultiPartParser, FormParser)
+    http_method_names = ("get", "patch", "head", "options")
+
+    def get_object(self):
+        user = self.request.user
+
+        profile = getattr(user, "profile", None)
+
+        if profile is None:
+            profile = Profile(user=user)
+
+        self.check_object_permissions(self.request, profile)
+
+        return profile
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        if serializer.instance.pk is None:
+            profile, _ = Profile.objects.get_or_create(
+                user=self.request.user
+            )
+            serializer.instance = profile
+
+        serializer.save()
+
+
+class ProfileChoicesView(APIView):
+    permission_classes = (AllowAny,)
+    authentication_classes = ()
+
+    @extend_schema(
+        summary="Get available profile choices",
+        description=(
+                "Retrieve available Ukrainian regions "
+                "and recipient categories."
+        ),
+        tags=["Profile"],
+        responses={200: ProfileChoicesSerializer},
+    )
+    def get(self, request):
+        data = {
+            "regions": [
+                {"value": value, "label": label}
+                for value, label in Profile.Region.choices
+            ],
+            "recipientCategories": [
+                {"value": value, "label": label}
+                for value, label
+                in Profile.RecipientCategory.choices
+            ],
+        }
+
+        serializer = ProfileChoicesSerializer(data)
+
+        return Response(serializer.data)

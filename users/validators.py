@@ -2,6 +2,7 @@ import re
 import string
 
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 
 EMAIL_PATTERN = re.compile(
@@ -74,3 +75,26 @@ def validate_person_name(value):
         )
 
     return value
+
+
+def validate_phone_number(value):
+    if not re.fullmatch(r"\+[1-9][0-9]{7,14}", value):
+        raise ValidationError(
+            "Enter a valid phone number in international format."
+        )
+
+
+def validate_birth_date(value):
+    if value > timezone.localdate():
+        raise ValidationError(
+            "Birth date cannot be in the future."
+        )
+
+
+def validate_image_size(value):
+    max_size = 5 * 1024 * 1024
+
+    if value.size > max_size:
+        raise ValidationError(
+            "Image size must not exceed 5 MB."
+        )
