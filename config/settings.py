@@ -186,6 +186,28 @@ SIMPLE_JWT = {
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
 }
 
+# JWT Refresh Token Cookie
+
+JWT_REFRESH_COOKIE_NAME = "refresh_token"
+
+JWT_REFRESH_COOKIE_HTTPONLY = True
+
+JWT_REFRESH_COOKIE_SECURE = (
+    os.getenv("JWT_REFRESH_COOKIE_SECURE", "True").lower()
+    == "true"
+)
+
+JWT_REFRESH_COOKIE_SAMESITE = os.getenv(
+    "JWT_REFRESH_COOKIE_SAMESITE",
+    "Lax",
+)
+
+JWT_REFRESH_COOKIE_PATH = "/api/v1/auth/"
+
+JWT_REFRESH_COOKIE_MAX_AGE = int(
+    SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"].total_seconds()
+)
+
 if DEBUG:
     MAILERS = {
         "default": {

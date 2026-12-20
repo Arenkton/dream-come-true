@@ -3,6 +3,7 @@ from secrets import token_urlsafe
 from time import time
 from hashlib import sha256
 from smtplib import SMTPException
+from django.conf import settings
 
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
@@ -19,14 +20,25 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView,
+    TokenRefreshView,
+)
+from rest_framework_simplejwt.exceptions import (
+    InvalidToken,
+    TokenError,
+)
 
 from rest_framework import generics
+from rest_framework import status
 
+from users.services.cookies import (
+    set_refresh_cookie,
+    delete_refresh_cookie,
+)
 from users.serializers import (
     UserRegistrationSerializer,
     GoogleAuthSerializer,
-    GoogleTokenSerializer,
     GoogleChallengeSerializer,
     EmailVerificationSerializer,
     EmailVerificationResponseSerializer,
@@ -34,6 +46,8 @@ from users.serializers import (
     PasswordResetRequestSerializer,
     PasswordResetResponseSerializer,
     PasswordResetConfirmSerializer,
+    AccessTokenSerializer,
+    CSRFTokenSerializer,
 )
 from users.services.email import (
     send_verification_email,
@@ -86,7 +100,7 @@ class GoogleAuthView(APIView):
 
     @extend_schema(
         request=GoogleAuthSerializer,
-        responses=GoogleTokenSerializer,
+        responses=AccessTokenSerializer,
     )
     def post(self, request):
         challenge = request.session.pop(
@@ -112,10 +126,13 @@ class GoogleAuthView(APIView):
 
         refresh = RefreshToken.for_user(user)
 
-        return Response({
+        response = Response({
             "access": str(refresh.access_token),
-            "refresh": str(refresh),
         })
+
+        set_refresh_cookie(response, str(refresh))
+
+        return response
 
 
 class EmailVerificationView(APIView):
@@ -137,8 +154,92 @@ class EmailVerificationView(APIView):
         return Response(result)
 
 
+@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(never_cache, name="dispatch")
 class UserLoginView(TokenObtainPairView):
     serializer_class = UserLoginSerializer
+
+    @extend_schema(
+        request=UserLoginSerializer,
+        responses=AccessTokenSerializer,
+    )
+    def post(self, request, *args, **kwargs):
+        response = super().post(request, *args, **kwargs)
+
+        refresh_token = response.data.pop("refresh")
+
+        set_refresh_cookie(response, refresh_token)
+
+        return response
+
+
+@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(never_cache, name="dispatch")
+class CookieTokenRefreshView(TokenRefreshView):
+
+    @extend_schema(
+        request=None,
+        responses=AccessTokenSerializer,
+    )
+    def post(self, request, *args, **kwargs):
+        refresh_token = request.COOKIES.get(
+            settings.JWT_REFRESH_COOKIE_NAME
+        )
+
+        if not refresh_token:
+            raise InvalidToken("Refresh token is missing.")
+
+        serializer = self.get_serializer(
+            data={"refresh": refresh_token}
+        )
+
+        try:
+            serializer.is_valid(raise_exception=True)
+        except TokenError as error:
+            raise InvalidToken(str(error)) from error
+
+        response = Response({
+            "access": serializer.validated_data["access"],
+        })
+
+        if "refresh" in serializer.validated_data:
+            set_refresh_cookie(
+                response,
+                serializer.validated_data["refresh"],
+            )
+
+        return response
+
+
+@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(never_cache, name="dispatch")
+class UserLogoutView(APIView):
+    permission_classes = (AllowAny,)
+    authentication_classes = ()
+
+    @extend_schema(
+        request=None,
+        responses={204: None},
+    )
+    def post(self, request):
+        refresh_token = request.COOKIES.get(
+            settings.JWT_REFRESH_COOKIE_NAME
+        )
+
+        if refresh_token:
+            try:
+                token = RefreshToken(refresh_token)
+                token.blacklist()
+            except TokenError:
+                pass
+
+        response = Response(
+            status=status.HTTP_204_NO_CONTENT
+        )
+
+        delete_refresh_cookie(response)
+
+        return response
 
 
 class PasswordResetThrottle(AnonRateThrottle):
@@ -204,4 +305,16 @@ class PasswordResetConfirmView(APIView):
 
         return Response({
             "detail": "Password successfully reset."
+        })
+
+
+@method_decorator(never_cache, name="dispatch")
+class CSRFTokenView(APIView):
+    permission_classes = (AllowAny,)
+    authentication_classes = ()
+
+    @extend_schema(responses=CSRFTokenSerializer)
+    def get(self, request):
+        return Response({
+            "csrfToken": get_token(request),
         })

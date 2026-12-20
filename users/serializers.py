@@ -188,11 +188,6 @@ class GoogleAuthSerializer(serializers.Serializer):
             ) from error
 
 
-class GoogleTokenSerializer(serializers.Serializer):
-    access = serializers.CharField()
-    refresh = serializers.CharField()
-
-
 class GoogleChallengeSerializer(serializers.Serializer):
     csrfToken = serializers.CharField()
     nonce = serializers.CharField()
@@ -348,3 +343,11 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
             )
 
         return user
+
+
+class AccessTokenSerializer(serializers.Serializer):
+    access = serializers.CharField()
+
+
+class CSRFTokenSerializer(serializers.Serializer):
+    csrfToken = serializers.CharField()

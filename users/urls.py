@@ -1,10 +1,5 @@
 from django.urls import path
 
-from rest_framework_simplejwt.views import (
-    TokenBlacklistView,
-    TokenRefreshView,
-)
-
 from users.views import (
     UserRegistrationView,
     GoogleChallengeView,
@@ -13,6 +8,9 @@ from users.views import (
     UserLoginView,
     PasswordResetRequestView,
     PasswordResetConfirmView,
+    CSRFTokenView,
+    CookieTokenRefreshView,
+    UserLogoutView,
 )
 
 
@@ -34,7 +32,7 @@ urlpatterns = [
     ),
     path(
         "token/refresh/",
-        TokenRefreshView.as_view(),
+        CookieTokenRefreshView.as_view(),
         name="token-refresh",
     ),
     path(
@@ -59,8 +57,13 @@ urlpatterns = [
     ),
     path(
         "logout/",
-        TokenBlacklistView.as_view(),
+        UserLogoutView.as_view(),
         name="logout",
+    ),
+    path(
+        "csrf/",
+        CSRFTokenView.as_view(),
+        name="csrf-token",
     ),
 ]
 
