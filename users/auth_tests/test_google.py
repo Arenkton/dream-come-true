@@ -4,6 +4,7 @@ from unittest.mock import ANY, patch
 from django.urls import reverse
 from google.auth.exceptions import TransportError
 from rest_framework.test import APIClient
+from django.conf import settings
 
 from .base import AuthCase, User
 
@@ -36,17 +37,39 @@ class GoogleTests(AuthCase):
                          status, HTTP_X_CSRFTOKEN=self.csrf)
 
     def test_create_and_sign_in_again(self):
-        tokens = self.submit(200).json()
-        self.verify.assert_called_once_with("test-credential", ANY, "test-client")
-        self.assertIn("access", tokens)
-        self.post("token-refresh", {"refresh": tokens["refresh"]}, 200)
+        response = self.submit(200)
+        tokens = response.json()
+
+        self.verify.assert_called_once_with(
+            "test-credential", ANY, "test-client"
+        )
+
+        self.assertEqual(set(tokens), {"access"})
+
+        cookie = response.cookies[
+            settings.JWT_REFRESH_COOKIE_NAME
+        ]
+
+        self.assertTrue(cookie["httponly"])
+        self.assertTrue(cookie.value)
+
+        self.post(
+            "token-refresh",
+            {},
+            200,
+            HTTP_X_CSRFTOKEN=self.csrf,
+        )
+
         user = User.objects.get()
+
         self.assertEqual(user.google_sub, "google-user-001")
         self.assertEqual(user.email, "olena@gmail.com")
         self.assertTrue(user.is_active and user.is_email_verified)
         self.assertFalse(user.has_usable_password())
+
         self.challenge()
         self.submit(200)
+
         self.assertEqual(User.objects.count(), 1)
 
     def test_missing_csrf_header(self):

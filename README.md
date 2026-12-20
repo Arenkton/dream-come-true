@@ -149,31 +149,82 @@ Never commit the `.env` file or real credentials.
 ## Authentication Endpoints
 
 Base URL: `/api/v1/auth/`
-
-| Endpoint | Description |
-|---|---|
-| `register/` | Register a new user |
-| `verify-email/` | Verify email address |
-| `login/` | Authenticate a user |
-| `logout/` | Blacklist a refresh token |
-| `token/refresh/` | Refresh an access token |
-| `google/challenge/` | Request a Google authentication challenge |
-| `google/` | Authenticate with Google |
-| `password/reset/` | Request a password reset |
-| `password/reset/confirm/` | Set a new password |
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `csrf/` | Obtain a CSRF token |
+| POST | `register/` | Register a new user |
+| POST | `verify-email/` | Verify email address |
+| POST | `login/` | Authenticate a user |
+| POST | `logout/` | Blacklist refresh token and clear cookie |
+| POST | `token/refresh/` | Obtain a new access token using HttpOnly cookie |
+| GET | `google/challenge/` | Request a Google authentication challenge |
+| POST | `google/` | Authenticate with Google |
+| POST | `password/reset/` | Request a password reset |
+| POST | `password/reset/confirm/` | Set a new password |
 
 ## JWT Authentication
 
-Include the access token in the Authorization header
-when accessing protected endpoints.
+The application uses JWT authentication with HttpOnly cookies
+for refresh token storage.
+
+### Token configuration
+
+| Token | Lifetime | Storage |
+|-------|----------|---------|
+| Access Token | 15 minutes | Frontend memory (recommended) |
+| Refresh Token | 7 days | HttpOnly Cookie |
+
+### Authentication flow
+
+1. Obtain a CSRF token using `GET /api/v1/auth/csrf/`.
+2. Send credentials to `POST /api/v1/auth/login/`
+   with the `X-CSRFToken` header.
+3. Receive an access token in the JSON response.
+4. The browser automatically stores the refresh token
+   in an HttpOnly cookie.
+5. Include the access token in protected API requests.
 
 ```http
 Authorization: Bearer <access_token>
 ```
 
-- Access token lifetime: 15 minutes
-- Refresh token lifetime: 7 days
+### Refreshing access tokens
 
+Send a POST request to `/api/v1/auth/token/refresh/`
+with the CSRF header and credentials enabled.
+
+No request body is required.
+
+### Logout
+
+Send a POST request to `/api/v1/auth/logout/`
+with the CSRF header and credentials enabled.
+
+The refresh token is blacklisted and its cookie is deleted.
+The frontend should clear the stored access token.
+
+### Frontend integration
+
+Enable credentials for cookie-based authentication requests.
+
+Fetch:
+```javascript
+credentials: "include"
+```
+
+Axios:
+```javascript
+withCredentials: true
+```
+
+### Cookie configuration
+
+| Environment variable | Local default |
+|----------------------|---------------|
+| JWT_REFRESH_COOKIE_SECURE | False |
+| JWT_REFRESH_COOKIE_SAMESITE | Lax |
+
+Use HTTPS and secure cookies in deployed environments.
 ## Running Tests
 
 ```bash
