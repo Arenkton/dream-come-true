@@ -112,16 +112,69 @@ class VerificationTests(AuthCase):
 
 
 class ProfileTests(AuthCase):
-    def test_profile_only_updates_display_name(self):
+    def test_profile_updates_full_name(self):
         from users.serializers import UserProfileSerializer
 
         user = self.account()
-        serializer = UserProfileSerializer(user, partial=True, data={
-            "email": "new@example.org", "is_staff": True, "fullName": "  Олена  ",
-        })
+
+        serializer = UserProfileSerializer(
+            instance=user.profile,
+            data={
+                "firstName": "Марія",
+                "lastName": "Шевченко",
+            },
+            partial=True,
+        )
+
         self.assertTrue(serializer.is_valid(), serializer.errors)
         serializer.save()
+
         user.refresh_from_db()
-        self.assertEqual(user.full_name, "Олена")
+
+        self.assertEqual(user.full_name, "Марія Шевченко")
+        self.assertEqual(user.profile.first_name, "Марія")
+        self.assertEqual(user.profile.last_name, "Шевченко")
+
+    def test_profile_cannot_update_protected_fields(self):
+        from users.serializers import UserProfileSerializer
+
+        user = self.account()
+
+        serializer = UserProfileSerializer(
+            instance=user.profile,
+            data={
+                "email": "new@example.org",
+                "fullName": "Інше ім'я",
+                "isStaff": True,
+                "isEmailVerified": False,
+            },
+            partial=True,
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+
+        user.refresh_from_db()
+
         self.assertEqual(user.email, EMAIL)
+        self.assertEqual(user.full_name, "Олена Коваль")
         self.assertFalse(user.is_staff)
+        self.assertTrue(user.is_email_verified)
+
+    def test_profile_created_automatically(self):
+        user = self.account()
+
+        self.assertTrue(hasattr(user, "profile"))
+        self.assertFalse(user.profile.is_complete)
+        self.assertFalse(user.profile.can_submit_wish)
+
+    def test_incomplete_name_preserves_full_name(self):
+        user = self.account()
+
+        profile = user.profile
+        profile.first_name = "Марія"
+        profile.save()
+
+        user.refresh_from_db()
+
+        self.assertEqual(user.full_name, "Олена Коваль")
