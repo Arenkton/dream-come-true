@@ -17,7 +17,7 @@ urlpatterns = [
     ),
     path("api/v1/auth/", include("users.urls")),
     path("api/v1/delivery/", include("delivery.urls")),
-    path("api/v1/dreams/", include("dream.urls")),
+    path("api/v1/", include("dream.urls")),
 ]
 
 if settings.DEBUG and not settings.AWS_STORAGE_BUCKET_NAME:

@@ -6,6 +6,7 @@ from django.core.validators import (
     MinValueValidator,
 )
 from django.db import models
+from django.db.models import Q
 
 from users.models import Profile
 from users.validators import validate_image_size
@@ -89,10 +90,6 @@ class Dream(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     published_at = models.DateTimeField(
-        null=True,
-        blank=True,
-    )
-    reserved_until = models.DateTimeField(
         null=True,
         blank=True,
     )
@@ -236,3 +233,121 @@ class DreamView(models.Model):
                 name="unique_daily_dream_view",
             ),
         ]
+
+
+class Reservation(models.Model):
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Активне"
+        COMPLETED = "completed", "Завершено"
+        CANCELLED = "cancelled", "Скасовано"
+
+    dream = models.ForeignKey(
+        Dream,
+        on_delete=models.CASCADE,
+        related_name="reservations",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="reservations",
+        null=True,
+        blank=True,
+    )
+    email = models.EmailField()
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        db_index=True,
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+    cancelled_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "-created_at"]),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["dream"],
+                condition=Q(status="active"),
+                name="unique_active_dream_reservation",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Reservation #{self.pk} — {self.dream.title}"
+
+
+class ReservationCancellationRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Очікує розгляду"
+        APPROVED = "approved", "Схвалено"
+        REJECTED = "rejected", "Відхилено"
+        RESOLVED = "resolved", "Закрито без розгляду"
+
+    reservation = models.ForeignKey(
+        Reservation,
+        on_delete=models.CASCADE,
+        related_name="cancellation_requests",
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="cancellation_requests",
+        null=True,
+    )
+    reason = models.TextField(
+        max_length=2000,
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="reviewed_cancellation_requests",
+        null=True,
+        blank=True,
+    )
+    admin_comment = models.TextField(
+        max_length=2000,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["reservation"],
+                condition=Q(status="pending"),
+                name="unique_pending_cancellation_request",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"Cancellation request #{self.pk} "
+            f"— Reservation #{self.reservation_id}"
+        )

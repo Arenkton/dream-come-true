@@ -215,6 +215,13 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
+    "ENUM_NAME_OVERRIDES": {
+        "DreamStatusEnum": "dream.models.Dream.Status",
+        "ReservationStatusEnum": "dream.models.Reservation.Status",
+        "CancellationRequestStatusEnum": (
+            "dream.models.ReservationCancellationRequest.Status"
+        ),
+    },
 }
 
 AUTH_USER_MODEL = "users.User"

@@ -7,7 +7,12 @@ from urllib.parse import urlparse
 from rest_framework import serializers
 
 from dream.services.publication import validate_dream_for_publication
-from dream.models import Dream, MonobankJar
+from dream.models import (
+    Dream,
+    MonobankJar,
+    Reservation,
+    ReservationCancellationRequest,
+)
 
 
 class DreamWriteSerializer(serializers.ModelSerializer):
@@ -290,7 +295,6 @@ class MyDreamSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
             "published_at",
-            "reserved_until",
             "fulfilled_at",
         )
         read_only_fields = fields
@@ -298,3 +302,121 @@ class MyDreamSerializer(serializers.ModelSerializer):
 
 class DreamPublishSerializer(serializers.Serializer):
     pass
+
+
+class ReservationSerializer(serializers.ModelSerializer):
+    dream_id = serializers.IntegerField(read_only=True)
+
+    dream_title = serializers.CharField(
+        source="dream.title",
+        read_only=True,
+    )
+    dream_image = serializers.ImageField(
+        source="dream.image",
+        read_only=True,
+    )
+    dream_budget = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        source="dream.budget",
+        read_only=True,
+    )
+    product_url = serializers.URLField(
+        source="dream.product_url",
+        read_only=True,
+    )
+
+    class Meta:
+        model = Reservation
+        fields = (
+            "id",
+            "dream_id",
+            "dream_title",
+            "dream_image",
+            "dream_budget",
+            "product_url",
+            "status",
+            "created_at",
+            "completed_at",
+            "cancelled_at",
+        )
+        read_only_fields = fields
+
+
+class ReservationDeliverySerializer(serializers.ModelSerializer):
+    first_name = serializers.CharField(
+        source="dream.user.profile.first_name",
+        read_only=True,
+    )
+    last_name = serializers.CharField(
+        source="dream.user.profile.last_name",
+        read_only=True,
+    )
+    phone = serializers.CharField(
+        source="dream.user.profile.phone",
+        read_only=True,
+    )
+    nova_post_branch_id = serializers.IntegerField(
+        source="dream.user.profile.nova_post_branch_id",
+        read_only=True,
+    )
+    nova_post_branch_name = serializers.CharField(
+        source="dream.user.profile.nova_post_branch_name",
+        read_only=True,
+    )
+
+    class Meta:
+        model = Reservation
+        fields = (
+            "first_name",
+            "last_name",
+            "phone",
+            "nova_post_branch_id",
+            "nova_post_branch_name",
+        )
+        read_only_fields = fields
+
+
+class CancellationRequestCreateSerializer(serializers.Serializer):
+    reason = serializers.CharField(
+        min_length=10,
+        max_length=2000,
+        trim_whitespace=True,
+        error_messages={
+            "required": "Вкажіть причину звернення.",
+            "blank": "Причина звернення не може бути порожньою.",
+            "min_length": (
+                "Причина звернення повинна містити "
+                "щонайменше 10 символів."
+            ),
+            "max_length": (
+                "Причина звернення не може перевищувати "
+                "2000 символів."
+            ),
+        },
+    )
+
+
+class CancellationRequestSerializer(serializers.ModelSerializer):
+    dream_id = serializers.IntegerField(
+        source="reservation.dream_id",
+        read_only=True,
+    )
+    dream_title = serializers.CharField(
+        source="reservation.dream.title",
+        read_only=True,
+    )
+
+    class Meta:
+        model = ReservationCancellationRequest
+        fields = (
+            "id",
+            "dream_id",
+            "dream_title",
+            "reason",
+            "status",
+            "admin_comment",
+            "created_at",
+            "reviewed_at",
+        )
+        read_only_fields = fields
