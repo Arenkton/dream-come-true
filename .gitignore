@@ -31,3 +31,6 @@ Thumbs.db
 
 # User uploaded files
 /media/
+
+# Generated OpenAPI schema
+schema.yml

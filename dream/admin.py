@@ -1,0 +1,139 @@
+from django.contrib import admin
+
+from .models import Dream, SavedDream
+
+
+@admin.register(Dream)
+class DreamAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "title",
+        "user",
+        "budget",
+        "recipient_category",
+        "fulfillment_method",
+        "status",
+        "created_at",
+        "deleted_at",
+    )
+
+    list_filter = (
+        "status",
+        "recipient_category",
+        "fulfillment_method",
+        "created_at",
+        ("deleted_at", admin.EmptyFieldListFilter),
+    )
+
+    search_fields = (
+        "title",
+        "description",
+        "user__email",
+        "user__full_name",
+    )
+
+    readonly_fields = (
+        "status",
+        "created_at",
+        "updated_at",
+        "published_at",
+        "reserved_until",
+        "fulfilled_at",
+        "deleted_at",
+    )
+
+    autocomplete_fields = ("user",)
+
+    list_select_related = ("user",)
+
+    ordering = ("-created_at",)
+
+    list_per_page = 25
+
+    fieldsets = (
+        (
+            "Основна інформація",
+            {
+                "fields": (
+                    "user",
+                    "title",
+                    "description",
+                    "budget",
+                    "image",
+                ),
+            },
+        ),
+        (
+            "Отримувач",
+            {
+                "fields": (
+                    "recipient_category",
+                    "age",
+                ),
+            },
+        ),
+        (
+            "Спосіб здійснення мрії",
+            {
+                "fields": (
+                    "fulfillment_method",
+                    "product_url",
+                    "monobank_url",
+                ),
+            },
+        ),
+        (
+            "Статус",
+            {
+                "fields": ("status",),
+            },
+        ),
+        (
+            "Додаткова інформація",
+            {
+                "fields": (
+                    "created_at",
+                    "updated_at",
+                    "published_at",
+                    "reserved_until",
+                    "fulfilled_at",
+                    "deleted_at",
+                ),
+                "classes": ("collapse",),
+            },
+        ),
+    )
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        if obj is not None and obj.status != Dream.Status.DRAFT:
+            return False
+
+        return super().has_change_permission(request, obj)
+
+
+@admin.register(SavedDream)
+class SavedDreamAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "user",
+        "dream",
+        "created_at",
+    )
+
+    search_fields = (
+        "user__email",
+        "dream__title",
+    )
+
+    list_filter = ("created_at",)
+
+    list_select_related = ("user", "dream")
+
+    autocomplete_fields = ("user", "dream")
+
+    readonly_fields = ("created_at",)
+
+    ordering = ("-created_at",)

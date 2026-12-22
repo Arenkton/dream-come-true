@@ -55,6 +55,183 @@ can create, share and discover wishes.
 - Delivery branch validation
 - Branch selection and storage in user profiles
 
+### Dreams
+
+- Dream creation and editing
+- Draft management
+- Dream publication
+- Monthly publication limit
+- Soft deletion
+- Ownership and permission validation
+- Profile completion validation
+- Image uploading, replacement and removal
+- Delivery and monobank support
+- Public dream catalog
+- Search, filtering and pagination
+- Personal dream management
+- Wishlist management
+- Django Admin integration
+- Automated API tests
+
+## Dreams API
+
+The Dreams API allows users to create, publish, manage,
+discover and save dreams.
+
+### Endpoints
+
+| Method | Endpoint | Authentication | Description |
+|---|---|---|---|
+| GET | `/api/v1/dreams/` | Public | Retrieve published dreams |
+| GET | `/api/v1/dreams/{id}/` | Public | Retrieve dream details |
+| POST | `/api/v1/dreams/` | Required | Create a draft |
+| PATCH | `/api/v1/dreams/{id}/` | Owner | Update a dream |
+| DELETE | `/api/v1/dreams/{id}/` | Owner | Soft delete a dream |
+| GET | `/api/v1/dreams/my/` | Required | Retrieve personal dreams |
+| GET | `/api/v1/dreams/{id}/edit/` | Owner | Retrieve editable data |
+| POST | `/api/v1/dreams/{id}/publish/` | Owner | Publish a dream |
+| GET | `/api/v1/dreams/saved/` | Required | Retrieve saved dreams |
+| POST | `/api/v1/dreams/{id}/save/` | Required | Save a dream |
+| DELETE | `/api/v1/dreams/{id}/save/` | Required | Remove a saved dream |
+
+### Dream statuses
+
+| Status | Description |
+|---|---|
+| `draft` | Private unpublished dream |
+| `published` | Publicly available dream |
+| `reserved` | Reserved dream |
+| `fulfilled` | Successfully fulfilled dream |
+
+Reservation and fulfillment workflows are planned
+for a future release.
+
+### Business rules
+
+- A completed profile is required to create and publish dreams.
+- Users can create unlimited drafts.
+- Users can publish up to three new dreams per calendar month.
+- Editing a dream does not consume an additional publication slot.
+- Deleted dreams still count toward the monthly publication limit.
+- Only owners can edit or delete their dreams.
+- Reserved and fulfilled dreams cannot be edited or deleted via the API.
+- Dream images are optional.
+- Supported image formats are JPG, JPEG and PNG.
+- Maximum image size is 5 MB.
+
+### Fulfillment methods
+
+| Method | Required field |
+|---|---|
+| `delivery` | `product_url` |
+| `monobank` | `monobank_url` |
+
+Exactly one fulfillment method must be selected
+before publication.
+
+### Create a dream
+
+`POST /api/v1/dreams/`
+
+```json
+{
+    "title": "Acoustic guitar",
+    "description": "I want to teach children how to play guitar.",
+    "budget": "4500.00",
+    "recipient_category": "idp",
+    "age": 28,
+    "fulfillment_method": "delivery",
+    "product_url": "https://example.com/guitar"
+}
+```
+
+New dreams are created with the `draft` status.
+
+### Publish a dream
+
+`POST /api/v1/dreams/{id}/publish/`
+
+No request body is required.
+
+### Search and filtering
+
+| Parameter | Description |
+|---|---|
+| `search` | Case-insensitive title search |
+| `category` | Recipient category |
+| `fulfillment_method` | Delivery or monobank |
+| `min_price` | Minimum budget |
+| `max_price` | Maximum budget |
+| `quantity` | Results per page |
+| `page` | Page number |
+| `ids` | Comma-separated dream IDs, up to 100 |
+
+### Available recipient categories
+
+- `idp`
+- `child`
+- `elderly`
+
+### Request examples
+
+Homepage:
+
+```http
+GET /api/v1/dreams/?quantity=3
+```
+
+Combined filtering:
+
+```http
+GET /api/v1/dreams/?category=idp&min_price=500&max_price=5000
+```
+
+Guest wishlist:
+
+```http
+GET /api/v1/dreams/?ids=1,3,7
+```
+
+### Pagination
+
+- Default page size is 12.
+- Maximum page size is 100.
+
+```json
+{
+    "count": 0,
+    "next": null,
+    "previous": null,
+    "results": []
+}
+```
+
+### Wishlist
+
+Authenticated users can save published dreams.
+
+Public dream responses include the `is_saved` field
+for the current user.
+
+Duplicate saved dreams are prevented by a database
+unique constraint.
+
+Guest wishlists can be managed by the frontend
+using localStorage and the `ids` query parameter.
+
+### Dream image management
+
+Use `multipart/form-data` to upload or replace images.
+
+To remove an existing image, send a PATCH request
+with the following JSON body:
+
+```json
+{
+    "image": null
+}
+```
+
 ### Media Storage
 
 - Local file storage for development
