@@ -1,6 +1,7 @@
 """Run from the project root: python manage.py test dream.test_dream_api."""
 
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from io import BytesIO
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -14,6 +15,7 @@ from PIL import Image
 from rest_framework.test import APITestCase
 
 from dream.models import Dream, SavedDream
+from dream.services.monobank import MonobankJarData
 from users.models import Profile
 
 
@@ -84,6 +86,10 @@ class DreamCase(APITestCase):
 
     def setUp(self):
         self.client.force_authenticate(self.owner)
+        self.enterContext(patch(
+            "requests.sessions.Session.request",
+            side_effect=AssertionError("Unexpected external HTTP request"),
+        ))
 
     def draft(self, **fields):
         return Dream.objects.create(
@@ -217,14 +223,15 @@ class ValidationTests(DreamCase):
         item.refresh_from_db()
         self.assertEqual(item.monobank_url, "")
 
-    def test_switch_method_preserves_first_publication(self):
+    def test_published_delivery_cannot_switch_to_jar(self):
         item = self.published()
         first = item.published_at
-        self.change(item, fulfillment_method="monobank",
+        self.change(item, 400, fulfillment_method="monobank",
                     product_url="", monobank_url=JAR)
         item.refresh_from_db()
-        self.assertEqual(item.monobank_url, JAR)
-        self.assertEqual(item.product_url, "")
+        self.assertEqual(item.monobank_url, "")
+        self.assertEqual(item.product_url, DELIVERY["product_url"])
+        self.assertEqual(item.fulfillment_method, "delivery")
         self.assertEqual(item.published_at, first)
         self.assertEqual(item.status, "published")
 
@@ -250,7 +257,12 @@ class ValidationTests(DreamCase):
 
 
 class PublicationTests(DreamCase):
-    def test_both_methods_publish_without_picture(self):
+    @patch("dream.services.fundraising.get_jar_by_url")
+    def test_both_methods_publish_without_picture(self, fetch):
+        fetch.return_value = MonobankJarData(
+            jar_id="test123", title="Test", balance=Decimal("0"),
+            goal=Decimal(MONO["budget"]), currency=980, closed=False,
+        )
         for payload in (DELIVERY, MONO):
             item = self.draft(**payload)
             data = self.publish(item)
@@ -258,6 +270,7 @@ class PublicationTests(DreamCase):
             item.refresh_from_db()
             self.assertIsNotNone(item.published_at)
             self.assertIn(item.pk, self.ids())
+        fetch.assert_called_once_with(JAR)
 
     def test_incomplete_draft_stays_private(self):
         item = Dream.objects.create(user=self.owner, title="Гітара")
