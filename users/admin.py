@@ -17,6 +17,8 @@ class ProfileInline(admin.StackedInline):
         "can_submit_wish",
         "created_at",
         "updated_at",
+        "nova_post_branch_id",
+        "nova_post_branch_name",
     )
 
     fieldsets = (
@@ -33,8 +35,8 @@ class ProfileInline(admin.StackedInline):
             "fields": (
                 "region",
                 "city",
-                "address",
-                "nova_post_branch",
+                "nova_post_branch_id",
+                "nova_post_branch_name",
             ),
         }),
         ("Profile status", {

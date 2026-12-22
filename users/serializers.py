@@ -28,6 +28,7 @@ from users.services.google import (
 )
 from users.tokens import verify_email_verification_token
 from users.models import Profile
+from delivery.services.nova_post import get_branch_by_id
 
 
 User = get_user_model()
@@ -170,12 +171,21 @@ class UserProfileSerializer(serializers.ModelSerializer):
         required=False,
         allow_blank=True,
     )
-    novaPostBranch = serializers.IntegerField(
-        source="nova_post_branch",
+    novaPostBranchId = serializers.IntegerField(
+        source="nova_post_branch_id",
         min_value=1,
-        max_value=99999,
+        max_value=9223372036854775807,
         required=False,
         allow_null=True,
+    )
+    novaPostBranchName = serializers.CharField(
+        source="nova_post_branch_name",
+        read_only=True,
+    )
+    novaPostCityId = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        write_only=True,
     )
     isEmailVerified = serializers.BooleanField(
         source="user.is_email_verified",
@@ -208,8 +218,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "recipientCategory",
             "region",
             "city",
-            "address",
-            "novaPostBranch",
+            "novaPostBranchId",
+            "novaPostBranchName",
+            "novaPostCityId",
             "bio",
             "isEmailVerified",
             "isComplete",
@@ -222,6 +233,48 @@ class UserProfileSerializer(serializers.ModelSerializer):
                 "allow_null": True,
             },
         }
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+
+        city_id = attrs.pop("novaPostCityId", None)
+
+        if "nova_post_branch_id" not in attrs:
+            return attrs
+
+        branch_id = attrs["nova_post_branch_id"]
+
+        if branch_id is None:
+            attrs["nova_post_branch_name"] = ""
+            return attrs
+
+        if city_id is None:
+            raise serializers.ValidationError(
+                {
+                    "novaPostCityId": (
+                        "City ID is required when selecting a branch."
+                    )
+                }
+            )
+
+        branch = get_branch_by_id(
+            branch_id=branch_id,
+            city_id=city_id,
+        )
+
+        if branch is None:
+            raise serializers.ValidationError(
+                {
+                    "novaPostBranchId": (
+                        "Selected Nova Post branch does not exist "
+                        "or is unavailable."
+                    )
+                }
+            )
+
+        attrs["nova_post_branch_name"] = branch["label"]
+
+        return attrs
 
     def update(self, instance, validated_data):
         old_avatar = instance.avatar

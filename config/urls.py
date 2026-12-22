@@ -16,6 +16,7 @@ urlpatterns = [
         name="swagger-ui",
     ),
     path("api/v1/auth/", include("users.urls")),
+    path("api/v1/delivery/", include("delivery.urls")),
 ]
 
 if settings.DEBUG and not settings.AWS_STORAGE_BUCKET_NAME:
