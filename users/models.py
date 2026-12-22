@@ -1,8 +1,6 @@
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import (
     FileExtensionValidator,
-    MaxValueValidator,
-    MinValueValidator,
 )
 from django.db import models
 from django.db.models.functions import Lower
@@ -134,15 +132,16 @@ class Profile(models.Model):
         blank=True,
     )
     city = models.CharField(max_length=100, blank=True)
-    address = models.CharField(max_length=255, blank=True)
-    nova_post_branch = models.PositiveIntegerField(
+    nova_post_branch_id = models.PositiveBigIntegerField(
         null=True,
         blank=True,
-        validators=[
-            MinValueValidator(1),
-            MaxValueValidator(99999),
-        ],
-        verbose_name="Номер відділення Нової пошти",
+        verbose_name="ID відділення Нової пошти",
+    )
+
+    nova_post_branch_name = models.CharField(
+        max_length=500,
+        blank=True,
+        verbose_name="Відділення Нової пошти",
     )
     bio = models.TextField(max_length=1000, blank=True)
 
@@ -158,10 +157,7 @@ class Profile(models.Model):
                 self.phone,
                 self.birth_date,
                 self.recipient_category,
-                self.region,
-                self.city,
-                self.address,
-                self.nova_post_branch,
+                self.nova_post_branch_id,
             )
         )
 

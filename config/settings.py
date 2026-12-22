@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     'drf_spectacular',
     'users.apps.UsersConfig',
     'rest_framework_simplejwt.token_blacklist',
+    'delivery.apps.DeliveryConfig',
 ]
 
 MIDDLEWARE = [
@@ -300,3 +301,12 @@ PASSWORD_RESET_URL = os.getenv(
 )
 
 PASSWORD_RESET_TIMEOUT = 60 * 60
+
+# Nova Post
+
+NOVA_POST_API_URL = os.getenv(
+    "NOVA_POST_API_URL",
+    "https://api.novapost.com/v.1.0/",
+)
+
+NOVA_POST_API_KEY = os.getenv("NOVA_POST_API_KEY", "")

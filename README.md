@@ -11,22 +11,62 @@ can create, share and discover wishes.
 - PostgreSQL 19
 - JWT Authentication (Simple JWT)
 - Google Authentication
+- Nova Post API
+- Amazon S3
+- Django Storages
+- Boto3
+- Pillow
+- Requests
 - DRF Spectacular (Swagger)
 - Poetry
-- Docker (optional for local PostgreSQL)
+- Docker
 
 ## Implemented Features
 
-- User registration
-- Email verification
+### Authentication
+
+- User registration and email verification
 - Email and password authentication
 - Google authentication
-- JWT access and refresh tokens
-- Logout with refresh token blacklisting
+- JWT access tokens
+- HttpOnly refresh token cookies
+- CSRF protection for cookie-based authentication
+- Token refresh and blacklisting
 - Password reset via email
 - Custom user model
+
+### User Profiles
+
+- Automatic profile creation
+- Profile retrieval and partial updates
+- Personal information validation
+- Automatic full name synchronization
+- Avatar upload, replacement and removal
+- Profile completion tracking
+- Recipient categories and Ukrainian regions
+- Django Admin integration using StackedInline
+
+### Delivery
+
+- Direct integration with Nova Post API
+- Automatic Nova Post JWT authentication
+- Branch search by city, street and branch number
+- Postal and cargo branch filtering
+- Delivery branch validation
+- Branch selection and storage in user profiles
+
+### Media Storage
+
+- Local file storage for development
+- Amazon S3 integration for deployed environments
+- Image format and file size validation
+
+### Documentation and Testing
+
+- Interactive Swagger documentation
+- OpenAPI schema
 - Automated authentication tests
-- Interactive API documentation
+- Profile model and serializer tests
 
 ## Getting Started
 
@@ -132,6 +172,13 @@ The API will be available at http://127.0.0.1:8000/
 | DEFAULT_FROM_EMAIL | Default sender address |
 | EMAIL_VERIFICATION_URL | Frontend email verification URL |
 | PASSWORD_RESET_URL | Frontend password reset URL |
+| JWT_REFRESH_COOKIE_SECURE | Require HTTPS for refresh cookies |
+| JWT_REFRESH_COOKIE_SAMESITE | SameSite policy for refresh cookies |
+| AWS_STORAGE_BUCKET_NAME | Amazon S3 bucket name |
+| AWS_S3_REGION_NAME | Amazon S3 region |
+| AWS_LOCATION | Storage prefix for uploaded files |
+| NOVA_POST_API_URL | Nova Post API base URL |
+| NOVA_POST_API_KEY | Nova Post API authentication key |
 
 For local development, set `EMAIL_USE_CONSOLE=True`
 to print outgoing emails to the terminal.
@@ -229,7 +276,8 @@ Use HTTPS and secure cookies in deployed environments.
 ## User Profile
 
 The application supports personal profile management,
-avatar uploads, delivery information and profile completion tracking.
+avatar uploads, delivery branch selection and profile
+completion tracking.
 
 ### Profile endpoints
 
@@ -238,29 +286,74 @@ Base URL: `/api/v1/auth/`
 | Method | Endpoint | Description | Authentication |
 |--------|----------|-------------|----------------|
 | GET | `me/` | Retrieve current user profile | Required |
-| PATCH | `me/` | Update current user profile | Required |
+| PATCH | `me/` | Partially update current user profile | Required |
 | GET | `profile/choices/` | Retrieve regions and recipient categories | Public |
 
 ### Profile fields
 
-| Field | Type | Required for profile completion |
-|-------|------|--------------------------------|
-| firstName | String | Yes |
-| lastName | String | Yes |
-| email | String (read-only) | Yes |
-| avatar | Image | No |
-| phone | String | Yes |
-| birthDate | Date | Yes |
-| recipientCategory | String | Yes |
-| region | String | Yes |
-| city | String | Yes |
-| address | String | Yes |
-| novaPostBranch | Integer | Yes |
-| bio | String | No |
+| Field | Type | Required for completion | Editable |
+|-------|------|-------------------------|----------|
+| id | Integer | Automatic | No |
+| email | String | Yes | No |
+| fullName | String | Automatic | No |
+| firstName | String | Yes | Yes |
+| lastName | String | Yes | Yes |
+| avatar | Image | No | Yes |
+| phone | String | Yes | Yes |
+| birthDate | Date | Yes | Yes |
+| recipientCategory | String | Yes | Yes |
+| region | String | No | Yes |
+| city | String | No | Yes |
+| novaPostCityId | Integer | When selecting a branch | Write-only |
+| novaPostBranchId | Integer | Yes | Yes |
+| novaPostBranchName | String | Automatic | No |
+| bio | String | No | Yes |
+| isEmailVerified | Boolean | Automatic | No |
+| isComplete | Boolean | Automatic | No |
+| canSubmitWish | Boolean | Automatic | No |
+| isStaff | Boolean | Automatic | No |
 
-### Profile update example
+### Retrieve user profile
+
+**GET** `/api/v1/auth/me/`
+
+Authentication is required.
+
+```http
+Authorization: Bearer <access_token>
+```
+
+Example response:
+
+```json
+{
+    "id": 1,
+    "email": "olena@example.com",
+    "fullName": "Олена Коваль",
+    "firstName": "Олена",
+    "lastName": "Коваль",
+    "avatar": null,
+    "phone": "+380671234567",
+    "birthDate": "1998-07-12",
+    "recipientCategory": "idp",
+    "region": "lviv",
+    "city": "Львів",
+    "novaPostBranchId": 11704,
+    "novaPostBranchName": "№12 — Львів, Сяйво, 13",
+    "bio": "Викладаю музику",
+    "isEmailVerified": true,
+    "isComplete": true,
+    "canSubmitWish": true,
+    "isStaff": false
+}
+```
+
+### Update user profile
 
 **PATCH** `/api/v1/auth/me/`
+
+Partial updates are supported. Only submitted editable
+fields are updated.
 
 ```json
 {
@@ -271,30 +364,44 @@ Base URL: `/api/v1/auth/`
     "recipientCategory": "idp",
     "region": "lviv",
     "city": "Львів",
-    "address": "Вулиця Шевченка, 15",
-    "novaPostBranch": 12,
+    "novaPostCityId": 121300,
+    "novaPostBranchId": 11704,
     "bio": "Викладаю музику"
 }
 ```
 
-Partial updates are supported. Only submitted fields are updated.
+Example of updating a single field:
+
+```json
+{
+    "phone": "+380681234567"
+}
+```
 
 ### Profile validation
 
+- First and last names must contain valid name characters.
 - Phone numbers must use international format.
 - Birth dates cannot be in the future.
-- Nova Post branch numbers must be between 1 and 99999.
 - Regions and recipient categories must match predefined choices.
-- Full name is synchronized when both first and last names are provided.
+- Full name is synchronized when both first and last names are available.
+- Delivery branches are validated against the Nova Post API.
 
 ### Profile completion
 
 The API returns two calculated fields:
 
-- `isComplete` – indicates whether all required profile fields are filled.
-- `canSubmitWish` – indicates profile eligibility for wish submission.
+- `isComplete` indicates whether all required profile fields are filled.
+- `canSubmitWish` indicates profile eligibility for wish submission.
 
-Avatar and biography are optional.
+The following fields are optional:
+
+- Avatar
+- Biography
+- Region of residence
+- City of residence
+
+Residential street addresses are not collected.
 
 ### Avatar management
 
@@ -316,18 +423,138 @@ To remove an avatar, send a JSON PATCH request:
 
 **GET** `/api/v1/auth/profile/choices/`
 
-Returns available Ukrainian regions and recipient categories
+Returns Ukrainian regions and recipient categories
 as arrays of value-label pairs.
 
-Recipient categories:
+The region list includes 24 Ukrainian regions and Kyiv city.
 
-| Value | Label |
-|-------|-------|
+| Value | Recipient category |
+|-------|--------------------|
 | idp | ВПО |
 | elderly | Людина поважного віку |
 | child | Дитина через законного представника |
 
-### Media storage
+## Nova Post Integration
+
+The application integrates directly with the Nova Post API
+to retrieve available delivery branches in Ukraine.
+
+### Configuration
+
+```env
+NOVA_POST_API_URL=https://api.novapost.com/v.1.0/
+NOVA_POST_API_KEY=
+```
+
+A valid Nova Post API key is required for delivery functionality.
+
+The backend automatically obtains and renews the Nova Post
+JWT token. API credentials are never exposed to the frontend.
+
+### Search delivery branches
+
+**GET** `/api/v1/delivery/branches/`
+
+Authentication is not required.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| search | String | Yes | City, street or branch number |
+
+Search queries must contain between 2 and 100 characters.
+
+Example requests:
+
+```http
+GET /api/v1/delivery/branches/?search=Львів%2012
+GET /api/v1/delivery/branches/?search=Київ%205
+GET /api/v1/delivery/branches/?search=Біла%20Церква%203
+GET /api/v1/delivery/branches/?search=Львів%20Городоцька
+```
+
+Example response:
+
+```json
+[
+    {
+        "id": 11704,
+        "cityId": 121300,
+        "number": "12",
+        "city": "Львів",
+        "region": "Львівська область",
+        "address": "Львів, Сяйво, 13",
+        "label": "№12 — Львів, Сяйво, 13"
+    }
+]
+```
+
+### Search behavior
+
+- Returns up to 15 results.
+- Supports partial settlement name matching.
+- Supports branch number and street name searches
+  combined with a settlement name.
+- Prioritizes exact branch number matches.
+- Retrieves active postal and cargo branches in Ukraine.
+- Excludes parcel lockers and pickup points.
+- Excludes branches where parcel collection is prohibited.
+- Retrieves branch information directly from Nova Post.
+- Does not store the full branch directory in PostgreSQL.
+
+### Select a delivery branch
+
+**PATCH** `/api/v1/auth/me/`
+
+```json
+{
+    "novaPostCityId": 121300,
+    "novaPostBranchId": 11704
+}
+```
+
+The backend validates that the selected branch belongs
+to the specified settlement and is available for delivery.
+
+The branch ID and display label are stored in the user profile.
+
+The settlement ID is used for validation only.
+
+Delivery branch selection is independent of the user's
+optional region and city of residence.
+
+### Remove a delivery branch
+
+**PATCH** `/api/v1/auth/me/`
+
+```json
+{
+    "novaPostBranchId": null
+}
+```
+
+Removing the selected delivery branch makes the profile
+incomplete.
+
+### Frontend recommendations
+
+- Use a single autocomplete input for branch selection.
+- Display the `label` field in the dropdown.
+- Apply a debounce of approximately 500 milliseconds.
+- Cancel outdated search requests.
+- Display a loading indicator while awaiting results.
+- Submit both `cityId` and `id` using the corresponding
+  profile field names.
+
+### Delivery API response codes
+
+| Status | Description |
+|--------|-------------|
+| 200 | Successful request |
+| 400 | Invalid search query or branch selection |
+| 401 | Authentication required for profile updates |
+| 503 | Nova Post service unavailable |
+
+## Media Storage
 
 The application supports local file storage and Amazon S3.
 
@@ -337,17 +564,28 @@ The application supports local file storage and Amazon S3.
 | AWS_S3_REGION_NAME | AWS region |
 | AWS_LOCATION | Storage prefix |
 
-When AWS_STORAGE_BUCKET_NAME is empty, uploaded files
+When `AWS_STORAGE_BUCKET_NAME` is empty, uploaded files
 are stored locally in the media directory.
 
 AWS credentials are provided through the deployment
 environment or an IAM role.
 
-### Django Admin
+Only file paths are stored in PostgreSQL.
+
+## Django Admin
 
 Administrators can manage user accounts and related
 profiles through a single administration interface
 using Django StackedInline.
+
+The administration panel supports:
+
+- User account management
+- Profile editing
+- Profile completion status
+- User search and filtering
+- Delivery branch information
+- Account permissions management
 
 ## Running Tests
 
