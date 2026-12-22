@@ -12,6 +12,7 @@ from drf_spectacular.utils import (
 )
 
 from dream.services.publication import publish_dream
+from dream.services.statistics import record_dream_view
 from dream.filters import DreamFilterSerializer, filter_dreams
 from dream.pagination import DreamPagination
 from dream.models import Dream, SavedDream
@@ -181,6 +182,12 @@ class DreamViewSet(viewsets.ModelViewSet):
             ]
 
         return [IsAuthenticated()]
+
+    def retrieve(self, request, *args, **kwargs):
+        dream = self.get_object()
+        data = self.get_serializer(dream).data
+        record_dream_view(request=request, dream=dream)
+        return Response(data)
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
