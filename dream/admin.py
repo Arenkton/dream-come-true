@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.db.models import Count, Q
 
 from .models import Dream, MonobankJar, SavedDream
 
@@ -9,6 +10,8 @@ class DreamAdmin(admin.ModelAdmin):
         "id",
         "title",
         "user",
+        "view_count",
+        "guest_count",
         "budget",
         "recipient_category",
         "fulfillment_method",
@@ -103,6 +106,22 @@ class DreamAdmin(admin.ModelAdmin):
             },
         ),
     )
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(
+            total_views=Count("daily_views"),
+            guest_views=Count(
+                "daily_views", filter=Q(daily_views__is_guest=True)
+            ),
+        )
+
+    @admin.display(description="Перегляди", ordering="total_views")
+    def view_count(self, obj):
+        return obj.total_views
+
+    @admin.display(description="З них гостьові", ordering="guest_views")
+    def guest_count(self, obj):
+        return obj.guest_views
 
     def has_delete_permission(self, request, obj=None):
         return False

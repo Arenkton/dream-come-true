@@ -217,3 +217,22 @@ class MonobankJar(models.Model):
     @property
     def is_active(self):
         return not self.is_closed and not self.is_completed
+
+
+class DreamView(models.Model):
+    dream = models.ForeignKey(
+        Dream,
+        on_delete=models.CASCADE,
+        related_name="daily_views",
+    )
+    viewed_on = models.DateField()
+    viewer_key = models.CharField(max_length=64)
+    is_guest = models.BooleanField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["dream", "viewed_on", "viewer_key"],
+                name="unique_daily_dream_view",
+            ),
+        ]
