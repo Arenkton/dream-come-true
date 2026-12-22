@@ -1,8 +1,13 @@
+from django.db import transaction
+
+from copy import copy
+
 from urllib.parse import urlparse
 
 from rest_framework import serializers
 
 from .models import Dream
+from dream.services.publication import validate_dream_for_publication
 
 
 class DreamWriteSerializer(serializers.ModelSerializer):
@@ -29,6 +34,12 @@ class DreamWriteSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         )
+        extra_kwargs = {
+            "image": {
+                "required": False,
+                "allow_null": True,
+            },
+        }
 
     def validate_title(self, value):
         value = value.strip()
@@ -113,7 +124,36 @@ class DreamWriteSerializer(serializers.ModelSerializer):
                 }
             )
 
+        if instance and instance.status == Dream.Status.PUBLISHED:
+            updated_dream = copy(instance)
+
+            for field, value in attrs.items():
+                setattr(updated_dream, field, value)
+
+            validate_dream_for_publication(updated_dream)
+
         return attrs
+
+    def update(self, instance, validated_data):
+        old_image = instance.image
+        image_changed = "image" in validated_data
+
+        instance = super().update(instance, validated_data)
+
+        if (
+            image_changed
+            and old_image
+            and old_image.name != instance.image.name
+        ):
+            storage = old_image.storage
+            old_name = old_image.name
+
+            transaction.on_commit(
+                lambda: storage.delete(old_name),
+                robust=True,
+            )
+
+        return instance
 
 
 class DreamListSerializer(serializers.ModelSerializer):
@@ -121,6 +161,10 @@ class DreamListSerializer(serializers.ModelSerializer):
         source="user.profile.first_name",
         read_only=True,
         default="",
+    )
+    is_saved = serializers.BooleanField(
+        read_only=True,
+        default=False,
     )
 
     class Meta:
@@ -136,6 +180,7 @@ class DreamListSerializer(serializers.ModelSerializer):
             "age",
             "fulfillment_method",
             "status",
+            "is_saved",
         )
         read_only_fields = fields
 

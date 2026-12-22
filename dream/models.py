@@ -114,3 +114,29 @@ class Dream(models.Model):
 
     def __str__(self):
         return self.title or f"Чернетка #{self.pk}"
+
+
+class SavedDream(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="saved_dreams",
+    )
+    dream = models.ForeignKey(
+        Dream,
+        on_delete=models.CASCADE,
+        related_name="saved_by",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "dream"],
+                name="unique_saved_dream",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user.email} — {self.dream.title}"

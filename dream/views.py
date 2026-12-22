@@ -1,4 +1,7 @@
-from rest_framework import viewsets
+from django.utils import timezone
+from django.db.models import Exists, OuterRef
+
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -11,7 +14,7 @@ from drf_spectacular.utils import (
 from dream.services.publication import publish_dream
 from dream.filters import DreamFilterSerializer, filter_dreams
 from dream.pagination import DreamPagination
-from dream.models import Dream
+from dream.models import Dream, SavedDream
 from dream.permissions import (
     HasCompletedProfile,
     IsDreamOwner,
@@ -27,8 +30,32 @@ from dream.serializers import (
 
 @extend_schema_view(
     list=extend_schema(
+        tags=["Dreams"],
         summary="Отримати каталог мрій",
+        description=(
+            "Повертає опубліковані мрії з підтримкою "
+            "пошуку, фільтрації та пагінації."
+        ),
         parameters=[DreamFilterSerializer],
+    ),
+    retrieve=extend_schema(
+        tags=["Dreams"],
+        summary="Отримати детальну інформацію про мрію",
+    ),
+    create=extend_schema(
+        tags=["Dreams"],
+        summary="Створити чернетку мрії",
+        description=(
+            "Доступно авторизованим користувачам "
+            "із заповненим профілем."
+        ),
+    ),
+    partial_update=extend_schema(
+        tags=["Dreams"],
+        summary="Редагувати власну мрію",
+        description=(
+            "Доступно для чернеток та опублікованих мрій."
+        ),
     ),
 )
 class DreamViewSet(viewsets.ModelViewSet):
@@ -39,11 +66,13 @@ class DreamViewSet(viewsets.ModelViewSet):
 
     serializer_class = DreamListSerializer
     pagination_class = DreamPagination
+    lookup_value_regex = r"[0-9]+"
 
     http_method_names = [
         "get",
         "post",
         "patch",
+        "delete",
         "head",
         "options",
     ]
@@ -54,10 +83,30 @@ class DreamViewSet(viewsets.ModelViewSet):
         if getattr(self, "swagger_fake_view", False):
             return queryset.none()
 
-        if self.action in ("list", "retrieve"):
+        user = self.request.user
+
+        if self.action in ("list", "retrieve", "saved"):
             queryset = queryset.filter(
                 status=Dream.Status.PUBLISHED,
             ).order_by("-published_at", "-id")
+
+            if user.is_authenticated:
+                saved_dreams = SavedDream.objects.filter(
+                    user=user,
+                    dream_id=OuterRef("pk"),
+                )
+
+                queryset = queryset.annotate(
+                    is_saved=Exists(saved_dreams)
+                )
+
+            if self.action == "saved":
+                return queryset.filter(
+                    saved_by__user=user
+                ).order_by(
+                    "-saved_by__created_at",
+                    "-id",
+                )
 
             if self.action == "list":
                 queryset = filter_dreams(
@@ -67,15 +116,23 @@ class DreamViewSet(viewsets.ModelViewSet):
 
             return queryset
 
-        if self.action in ("my_dreams", "edit", "publish"):
-            return queryset.filter(user=self.request.user)
+        if self.action == "save":
+            return queryset.filter(
+                status=Dream.Status.PUBLISHED,
+            )
 
-        if self.action == "partial_update":
+        if self.action in ("my_dreams", "edit", "publish"):
+            return queryset.filter(user=user)
+
+        if self.action in ("partial_update", "destroy"):
             return queryset.select_for_update(
                 of=("self",),
             ).filter(
-                user=self.request.user,
-                status=Dream.Status.DRAFT,
+                user=user,
+                status__in=[
+                    Dream.Status.DRAFT,
+                    Dream.Status.PUBLISHED,
+                ],
             )
 
         return queryset.none()
@@ -109,7 +166,7 @@ class DreamViewSet(viewsets.ModelViewSet):
                 HasCompletedProfile(),
             ]
 
-        if self.action in ("partial_update", "edit"):
+        if self.action in ("partial_update", "edit", "destroy"):
             return [
                 IsAuthenticated(),
                 IsDreamOwner(),
@@ -127,6 +184,11 @@ class DreamViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
 
+    @extend_schema(
+        tags=["Dreams"],
+        summary="Отримати власні мрії",
+        responses=MyDreamSerializer(many=True),
+    )
     @action(detail=False, methods=["get"], url_path="my")
     def my_dreams(self, request):
         queryset = self.get_queryset()
@@ -139,6 +201,11 @@ class DreamViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
 
+    @extend_schema(
+        tags=["Dreams"],
+        summary="Отримати мрію для редагування",
+        responses=DreamWriteSerializer,
+    )
     @action(detail=True, methods=["get"], url_path="edit")
     def edit(self, request, pk=None):
         dream = self.get_object()
@@ -171,3 +238,77 @@ class DreamViewSet(viewsets.ModelViewSet):
         )
 
         return Response(serializer.data)
+
+    @extend_schema(
+        summary="Видалити власну мрію",
+        responses={204: None},
+    )
+    @transaction.atomic
+    def destroy(self, request, *args, **kwargs):
+        return super().destroy(request, *args, **kwargs)
+
+    def perform_destroy(self, instance):
+        instance.deleted_at = timezone.now()
+
+        instance.save(
+            update_fields=[
+                "deleted_at",
+                "updated_at",
+            ]
+        )
+
+    @extend_schema(
+        tags=["Wishlist"],
+        summary="Отримати збережені мрії",
+        responses=DreamListSerializer(many=True),
+    )
+    @action(detail=False, methods=["get"])
+    def saved(self, request):
+        queryset = self.get_queryset()
+
+        page = self.paginate_queryset(queryset)
+
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+
+        serializer = self.get_serializer(queryset, many=True)
+
+        return Response(serializer.data)
+
+    @extend_schema(
+        summary="Додати мрію до збережених",
+        request=None,
+        responses={200: None, 201: None},
+    )
+    @action(detail=True, methods=["post"])
+    def save(self, request, pk=None):
+        dream = self.get_object()
+
+        _, created = SavedDream.objects.get_or_create(
+            user=request.user,
+            dream=dream,
+        )
+
+        return Response(
+            status=(
+                status.HTTP_201_CREATED
+                if created
+                else status.HTTP_200_OK
+            )
+        )
+
+    @extend_schema(
+        summary="Видалити мрію зі збережених",
+        responses={204: None},
+    )
+    @save.mapping.delete
+    def unsave(self, request, pk=None):
+        SavedDream.objects.filter(
+            user=request.user,
+            dream_id=pk,
+        ).delete()
+
+        return Response(
+            status=status.HTTP_204_NO_CONTENT
+        )

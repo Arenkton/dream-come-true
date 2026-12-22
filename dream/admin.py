@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Dream
+from .models import Dream, SavedDream
 
 
 @admin.register(Dream)
@@ -14,6 +14,7 @@ class DreamAdmin(admin.ModelAdmin):
         "fulfillment_method",
         "status",
         "created_at",
+        "deleted_at",
     )
 
     list_filter = (
@@ -21,6 +22,7 @@ class DreamAdmin(admin.ModelAdmin):
         "recipient_category",
         "fulfillment_method",
         "created_at",
+        ("deleted_at", admin.EmptyFieldListFilter),
     )
 
     search_fields = (
@@ -110,3 +112,28 @@ class DreamAdmin(admin.ModelAdmin):
             return False
 
         return super().has_change_permission(request, obj)
+
+
+@admin.register(SavedDream)
+class SavedDreamAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "user",
+        "dream",
+        "created_at",
+    )
+
+    search_fields = (
+        "user__email",
+        "dream__title",
+    )
+
+    list_filter = ("created_at",)
+
+    list_select_related = ("user", "dream")
+
+    autocomplete_fields = ("user", "dream")
+
+    readonly_fields = ("created_at",)
+
+    ordering = ("-created_at",)
