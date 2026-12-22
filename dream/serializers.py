@@ -6,8 +6,8 @@ from urllib.parse import urlparse
 
 from rest_framework import serializers
 
-from .models import Dream
 from dream.services.publication import validate_dream_for_publication
+from dream.models import Dream, MonobankJar
 
 
 class DreamWriteSerializer(serializers.ModelSerializer):
@@ -79,6 +79,44 @@ class DreamWriteSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         instance = self.instance
+
+        if instance and hasattr(instance, "monobank_jar"):
+            protected_fields = (
+                "monobank_url",
+                "fulfillment_method",
+                "budget",
+            )
+
+            errors = {}
+
+            for field in protected_fields:
+                if (
+                    field in attrs
+                    and attrs[field] != getattr(instance, field)
+                ):
+                    errors[field] = (
+                        "Це поле не можна змінювати "
+                        "після підключення банки."
+                    )
+
+            if errors:
+                raise serializers.ValidationError(errors)
+
+        if (
+            instance
+            and instance.status == Dream.Status.PUBLISHED
+            and not hasattr(instance, "monobank_jar")
+            and attrs.get("fulfillment_method")
+            == Dream.FulfillmentMethod.MONOBANK
+        ):
+            raise serializers.ValidationError(
+                {
+                    "fulfillment_method": (
+                        "Підключення банки доступне "
+                        "під час публікації чернетки."
+                    )
+                }
+            )
 
         fulfillment_method = attrs.get(
             "fulfillment_method",
@@ -156,6 +194,36 @@ class DreamWriteSerializer(serializers.ModelSerializer):
         return instance
 
 
+class MonobankJarSerializer(serializers.ModelSerializer):
+    progress_percentage = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        read_only=True,
+    )
+    remaining_amount = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        read_only=True,
+    )
+    is_completed = serializers.BooleanField(read_only=True)
+    is_active = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = MonobankJar
+        fields = (
+            "total_collected",
+            "goal",
+            "remaining_amount",
+            "progress_percentage",
+            "is_completed",
+            "is_closed",
+            "is_active",
+            "completed_at",
+            "last_synced_at",
+        )
+        read_only_fields = fields
+
+
 class DreamListSerializer(serializers.ModelSerializer):
     recipient_name = serializers.CharField(
         source="user.profile.first_name",
@@ -165,6 +233,12 @@ class DreamListSerializer(serializers.ModelSerializer):
     is_saved = serializers.BooleanField(
         read_only=True,
         default=False,
+    )
+
+    fundraising = MonobankJarSerializer(
+        source="monobank_jar",
+        read_only=True,
+        allow_null=True,
     )
 
     class Meta:
@@ -181,6 +255,7 @@ class DreamListSerializer(serializers.ModelSerializer):
             "fulfillment_method",
             "status",
             "is_saved",
+            "fundraising",
         )
         read_only_fields = fields
 
@@ -196,6 +271,12 @@ class DreamDetailSerializer(DreamListSerializer):
 
 
 class MyDreamSerializer(serializers.ModelSerializer):
+    fundraising = MonobankJarSerializer(
+        source="monobank_jar",
+        read_only=True,
+        allow_null=True,
+    )
+
     class Meta:
         model = Dream
         fields = (
@@ -205,6 +286,7 @@ class MyDreamSerializer(serializers.ModelSerializer):
             "image",
             "status",
             "fulfillment_method",
+            "fundraising",
             "created_at",
             "updated_at",
             "published_at",

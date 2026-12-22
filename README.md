@@ -72,6 +72,11 @@ can create, share and discover wishes.
 - Wishlist management
 - Django Admin integration
 - Automated API tests
+- - Monobank jar integration
+- Automatic fundraising progress synchronization
+- Cumulative fundraising progress tracking
+- Duplicate jar prevention
+- Fundraising completion and closure detection
 
 ## Dreams API
 
@@ -231,6 +236,97 @@ with the following JSON body:
     "image": null
 }
 ```
+
+## Monobank Integration
+
+The platform supports fundraising through public monobank jars.
+
+### Features
+
+- Automatic jar validation during dream publication
+- Initial balance synchronization
+- Cumulative fundraising progress tracking
+- Protection against duplicate jar connections
+- Automatic fundraising completion detection
+- Closed jar detection
+- Scheduled balance synchronization
+- Fundraising progress available through the REST API
+
+### Business rules
+
+- Only UAH currency is supported.
+- The jar goal must match the dream budget at publication.
+- A jar can only be connected to one dream.
+- Closed jars cannot be connected.
+- The initial jar balance is included in the collected amount.
+- Withdrawals do not decrease the recorded fundraising progress.
+- The fundraising goal, method and jar URL cannot be changed
+  after the jar has been connected.
+- Displayed progress is limited to 100%.
+
+### Fundraising response example
+
+```json
+{
+    "fundraising": {
+        "total_collected": "3500.00",
+        "goal": "5000.00",
+        "remaining_amount": "1500.00",
+        "progress_percentage": "70.00",
+        "is_completed": false,
+        "is_closed": false,
+        "is_active": true,
+        "completed_at": null,
+        "last_synced_at": "2026-12-22T12:00:00Z"
+    }
+}
+```
+
+Dreams with the delivery fulfillment method return
+`fundraising: null`.
+
+### Synchronization
+
+Synchronize active fundraising jars:
+
+```bash
+python manage.py sync_monobank_jars
+```
+
+Force synchronization regardless of the previous update time:
+
+```bash
+python manage.py sync_monobank_jars --force
+```
+
+Synchronize a specific jar by its database ID:
+
+```bash
+python manage.py sync_monobank_jars --jar-id 1 --force
+```
+
+### Deployment
+
+Configure a scheduled task to run the synchronization command
+regularly and prevent overlapping executions.
+
+The default minimum synchronization interval is 5 minutes
+per jar.
+
+No monobank API token is required for the current implementation.
+
+### Limitations
+
+The integration relies on undocumented public monobank endpoints.
+
+Fundraising progress is calculated from positive balance
+differences between successful synchronizations.
+
+Deposits and withdrawals occurring between synchronizations
+may affect accuracy. Repeated deposits of previously withdrawn
+funds may increase the recorded progress.
+
+The recorded amount is an estimate of observed balance increases.
 
 ### Media Storage
 
@@ -766,6 +862,26 @@ The administration panel supports:
 
 ## Running Tests
 
+### Dream API tests
+
+```bash
+python manage.py test dream.tests.test_dream_api
+```
+
+### Monobank integration tests
+
+```bash
+python manage.py test dream.tests.test_monobank
+```
+
+### All dream tests
+
+```bash
+python manage.py test dream
+```
+
+Monobank integration tests use mocked HTTP responses
+and do not require real banking transactions or API credentials.
 ```bash
 poetry run python manage.py test
 ```

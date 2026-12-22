@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Dream, SavedDream
+from .models import Dream, MonobankJar, SavedDream
 
 
 @admin.register(Dream)
@@ -137,3 +137,51 @@ class SavedDreamAdmin(admin.ModelAdmin):
     readonly_fields = ("created_at",)
 
     ordering = ("-created_at",)
+
+
+@admin.register(MonobankJar)
+class MonobankJarAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "dream",
+        "current_balance",
+        "total_collected",
+        "goal",
+        "display_progress",
+        "last_synced_at",
+    )
+
+    search_fields = (
+        "dream__title",
+        "dream__user__email",
+        "jar_id",
+    )
+
+    list_select_related = ("dream",)
+
+    ordering = ("-created_at",)
+
+    readonly_fields = (
+        "dream",
+        "jar_id",
+        "current_balance",
+        "total_collected",
+        "goal",
+        "display_progress",
+        "last_synced_at",
+        "created_at",
+        "updated_at",
+    )
+
+    @admin.display(description="Прогрес збору")
+    def display_progress(self, obj):
+        return f"{obj.progress_percentage}%"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

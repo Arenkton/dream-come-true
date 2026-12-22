@@ -62,6 +62,7 @@ class DreamViewSet(viewsets.ModelViewSet):
     queryset = Dream.objects.select_related(
         "user",
         "user__profile",
+        "monobank_jar",
     ).filter(deleted_at__isnull=True)
 
     serializer_class = DreamListSerializer

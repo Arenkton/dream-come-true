@@ -4,6 +4,10 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from dream.models import Dream
+from dream.services.fundraising import (
+    connect_monobank_jar,
+    validate_monobank_jar,
+)
 
 
 User = get_user_model()
@@ -84,12 +88,9 @@ def get_monthly_publication_count(user, now):
     ).count()
 
 
-@transaction.atomic
 def publish_dream(*, dream_id, user):
-    User.objects.select_for_update().get(pk=user.pk)
-
     try:
-        dream = Dream.objects.select_for_update().get(
+        dream = Dream.objects.get(
             pk=dream_id,
             user=user,
             deleted_at__isnull=True,
@@ -104,27 +105,65 @@ def publish_dream(*, dream_id, user):
 
     validate_dream_for_publication(dream)
 
-    now = timezone.now()
+    jar_data = None
 
-    if dream.published_at is None:
-        publication_count = get_monthly_publication_count(user, now)
+    if dream.fulfillment_method == Dream.FulfillmentMethod.MONOBANK:
+        jar_data = validate_monobank_jar(dream=dream)
 
-        if publication_count >= MONTHLY_DREAM_LIMIT:
+    with transaction.atomic():
+        User.objects.select_for_update().get(pk=user.pk)
+
+        try:
+            locked_dream = Dream.objects.select_for_update().get(
+                pk=dream_id,
+                user=user,
+                deleted_at__isnull=True,
+            )
+        except Dream.DoesNotExist:
+            raise ValidationError("Мрію не знайдено.")
+
+        if locked_dream.status != Dream.Status.DRAFT:
             raise ValidationError(
-                "Ви можете опублікувати не більше "
-                "трьох мрій за календарний місяць."
+                "Опублікувати можна лише чернетку."
             )
 
-        dream.published_at = now
+        if locked_dream.updated_at != dream.updated_at:
+            raise ValidationError(
+                "Дані мрії змінилися. Повторіть спробу."
+            )
 
-    dream.status = Dream.Status.PUBLISHED
+        validate_dream_for_publication(locked_dream)
 
-    dream.save(
-        update_fields=[
-            "status",
-            "published_at",
-            "updated_at",
-        ]
-    )
+        now = timezone.now()
 
-    return dream
+        if locked_dream.published_at is None:
+            publication_count = get_monthly_publication_count(
+                user,
+                now,
+            )
+
+            if publication_count >= MONTHLY_DREAM_LIMIT:
+                raise ValidationError(
+                    "Ви можете опублікувати не більше "
+                    "трьох мрій за календарний місяць."
+                )
+
+            locked_dream.published_at = now
+
+        if jar_data is not None:
+            connect_monobank_jar(
+                dream=locked_dream,
+                jar_data=jar_data,
+            )
+
+        locked_dream.status = Dream.Status.PUBLISHED
+
+        locked_dream.save(
+            update_fields=[
+                "status",
+                "published_at",
+                "updated_at",
+            ]
+        )
+
+        return locked_dream

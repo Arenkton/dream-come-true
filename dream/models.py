@@ -140,3 +140,80 @@ class SavedDream(models.Model):
 
     def __str__(self):
         return f"{self.user.email} — {self.dream.title}"
+
+
+class MonobankJar(models.Model):
+    dream = models.OneToOneField(
+        Dream,
+        on_delete=models.CASCADE,
+        related_name="monobank_jar",
+    )
+    jar_id = models.CharField(
+        max_length=255,
+        unique=True,
+    )
+    current_balance = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    total_collected = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    goal = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    is_closed = models.BooleanField(
+        default=False,
+    )
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+    last_synced_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def progress_percentage(self):
+        if not self.goal:
+            return Decimal("0.00")
+
+        percentage = (
+            self.total_collected / self.goal
+        ) * Decimal("100")
+
+        return min(
+            percentage.quantize(Decimal("0.01")),
+            Decimal("100.00"),
+        )
+
+    @property
+    def remaining_amount(self):
+        return max(
+            self.goal - self.total_collected,
+            Decimal("0.00"),
+        )
+
+    @property
+    def is_completed(self):
+        return self.total_collected >= self.goal
+
+    def __str__(self):
+        return (
+            f"{self.dream.title} — "
+            f"{self.total_collected}/{self.goal} UAH"
+        )
+
+    @property
+    def is_active(self):
+        return not self.is_closed and not self.is_completed
