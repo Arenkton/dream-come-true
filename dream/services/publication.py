@@ -150,18 +150,23 @@ def publish_dream(*, dream_id, user):
 
             locked_dream.published_at = now
 
+        locked_dream.status = Dream.Status.PUBLISHED
+
         if jar_data is not None:
-            connect_monobank_jar(
+            jar = connect_monobank_jar(
                 dream=locked_dream,
                 jar_data=jar_data,
             )
 
-        locked_dream.status = Dream.Status.PUBLISHED
+            if jar.is_completed:
+                locked_dream.status = Dream.Status.FULFILLED
+                locked_dream.fulfilled_at = jar.completed_at or now
 
         locked_dream.save(
             update_fields=[
                 "status",
                 "published_at",
+                "fulfilled_at",
                 "updated_at",
             ]
         )

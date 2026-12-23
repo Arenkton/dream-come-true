@@ -229,7 +229,7 @@ class SyncTests(FundraisingCase):
         jar.refresh_from_db()
         self.assertEqual(jar.total_collected, Decimal("25.01"))
 
-    def test_overshoot_caps_progress_only(self):
+    def test_overshoot_caps_progress_and_fulfills_dream(self):
         jar = self.jar()
         self.read.return_value = snapshot("4700")
         fundraising.sync_monobank_jar(jar=jar)
@@ -239,7 +239,10 @@ class SyncTests(FundraisingCase):
         self.assertEqual(jar.progress_percentage, 100)
         self.assertTrue(jar.is_completed)
         self.assertIsNotNone(jar.completed_at)
-        self.assertEqual(jar.dream.status, "published")
+        jar.dream.refresh_from_db()
+
+        self.assertEqual(jar.dream.status, "fulfilled")
+        self.assertIsNotNone(jar.dream.fulfilled_at)
         fundraising.sync_monobank_jar(jar=jar)
         self.read.assert_called_once()
 

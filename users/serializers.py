@@ -147,6 +147,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
     )
     firstName = serializers.CharField(
         source="first_name",
+        min_length=2,
         max_length=50,
         required=False,
         allow_blank=True,
@@ -154,6 +155,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
     )
     lastName = serializers.CharField(
         source="last_name",
+        min_length=2,
         max_length=50,
         required=False,
         allow_blank=True,
@@ -168,6 +170,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
     recipientCategory = serializers.ChoiceField(
         source="recipient_category",
         choices=Profile.RecipientCategory.choices,
+        required=False,
+        allow_blank=True,
+    )
+    city = serializers.CharField(
+        min_length=2,
+        max_length=100,
         required=False,
         allow_blank=True,
     )

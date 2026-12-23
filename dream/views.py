@@ -5,6 +5,7 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied
 from django.db import transaction
 from drf_spectacular.utils import (
     extend_schema,
@@ -13,9 +14,20 @@ from drf_spectacular.utils import (
 
 from dream.services.publication import publish_dream
 from dream.services.statistics import record_dream_view
+from dream.services.cancellation import create_cancellation_request
+from dream.services.reservation import (
+    cancel_reservation,
+    create_reservation,
+    fulfill_delivery_dream,
+)
 from dream.filters import DreamFilterSerializer, filter_dreams
 from dream.pagination import DreamPagination
-from dream.models import Dream, SavedDream
+from dream.models import (
+    Dream,
+    Reservation,
+    ReservationCancellationRequest,
+    SavedDream,
+)
 from dream.permissions import (
     HasCompletedProfile,
     IsDreamOwner,
@@ -26,6 +38,10 @@ from dream.serializers import (
     DreamWriteSerializer,
     MyDreamSerializer,
     DreamPublishSerializer,
+    ReservationSerializer,
+    ReservationDeliverySerializer,
+    CancellationRequestSerializer,
+    CancellationRequestCreateSerializer,
 )
 
 
@@ -118,7 +134,7 @@ class DreamViewSet(viewsets.ModelViewSet):
 
             return queryset
 
-        if self.action == "save":
+        if self.action in ("save", "reserve"):
             return queryset.filter(
                 status=Dream.Status.PUBLISHED,
             )
@@ -135,6 +151,12 @@ class DreamViewSet(viewsets.ModelViewSet):
                     Dream.Status.DRAFT,
                     Dream.Status.PUBLISHED,
                 ],
+            )
+
+        if self.action in ("request_cancellation", "fulfill"):
+            return queryset.filter(
+                user=user,
+                status=Dream.Status.RESERVED,
             )
 
         return queryset.none()
@@ -156,6 +178,12 @@ class DreamViewSet(viewsets.ModelViewSet):
         if self.action == "publish":
             return DreamPublishSerializer
 
+        if self.action == "reserve":
+            return ReservationSerializer
+
+        if self.action == "request_cancellation":
+            return CancellationRequestCreateSerializer
+
         return DreamListSerializer
 
     def get_permissions(self):
@@ -168,7 +196,13 @@ class DreamViewSet(viewsets.ModelViewSet):
                 HasCompletedProfile(),
             ]
 
-        if self.action in ("partial_update", "edit", "destroy"):
+        if self.action in (
+                "partial_update",
+                "edit",
+                "destroy",
+                "request_cancellation",
+                "fulfill",
+        ):
             return [
                 IsAuthenticated(),
                 IsDreamOwner(),
@@ -320,3 +354,193 @@ class DreamViewSet(viewsets.ModelViewSet):
         return Response(
             status=status.HTTP_204_NO_CONTENT
         )
+
+    @extend_schema(
+        tags=["Reservations"],
+        summary="Зарезервувати мрію",
+        request=None,
+        responses={201: ReservationSerializer},
+    )
+    @action(detail=True, methods=["post"])
+    def reserve(self, request, pk=None):
+        dream = self.get_object()
+
+        reservation = create_reservation(
+            dream_id=dream.pk,
+            user=request.user,
+        )
+
+        serializer = self.get_serializer(reservation)
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        tags=["Cancellation Requests"],
+        summary="Подати звернення щодо скасування резервування",
+        request=CancellationRequestCreateSerializer,
+        responses={201: CancellationRequestSerializer},
+    )
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="request-cancellation",
+    )
+    def request_cancellation(self, request, pk=None):
+        dream = self.get_object()
+
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        cancellation_request = create_cancellation_request(
+            dream_id=dream.pk,
+            user=request.user,
+            reason=serializer.validated_data["reason"],
+        )
+
+        response_serializer = CancellationRequestSerializer(
+            cancellation_request,
+            context=self.get_serializer_context(),
+        )
+
+        return Response(
+            response_serializer.data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        tags=["Dreams"],
+        summary="Підтвердити здійснення мрії",
+        request=None,
+        responses={200: MyDreamSerializer},
+    )
+    @action(detail=True, methods=["post"])
+    def fulfill(self, request, pk=None):
+        dream = self.get_object()
+
+        fulfilled_dream = fulfill_delivery_dream(
+            dream_id=dream.pk,
+            user=request.user,
+        )
+
+        serializer = MyDreamSerializer(
+            fulfilled_dream,
+            context=self.get_serializer_context(),
+        )
+
+        return Response(serializer.data)
+
+
+@extend_schema_view(
+    list=extend_schema(
+        tags=["Reservations"],
+        summary="Отримати історію моєї допомоги",
+    ),
+    retrieve=extend_schema(
+        tags=["Reservations"],
+        summary="Отримати деталі резервування",
+    ),
+)
+class ReservationViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = ReservationSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = DreamPagination
+
+    queryset = Reservation.objects.select_related(
+        "dream",
+        "dream__user",
+        "dream__user__profile",
+    )
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return self.queryset.none()
+
+        return super().get_queryset().filter(
+            user=self.request.user,
+        ).order_by("-created_at", "-id")
+
+    def get_serializer_class(self):
+        if self.action == "delivery":
+            return ReservationDeliverySerializer
+
+        return ReservationSerializer
+
+    @extend_schema(
+        tags=["Reservations"],
+        summary="Отримати дані отримувача для доставки",
+        responses={200: ReservationDeliverySerializer},
+    )
+    @action(detail=True, methods=["get"])
+    def delivery(self, request, pk=None):
+        reservation = self.get_object()
+
+        if (
+            reservation.status != Reservation.Status.ACTIVE
+            or reservation.dream.deleted_at is not None
+            or reservation.dream.status != Dream.Status.RESERVED
+        ):
+            raise PermissionDenied(
+                "Дані доставки доступні лише "
+                "під час активного резервування."
+            )
+
+        serializer = self.get_serializer(reservation)
+
+        return Response(
+            serializer.data,
+            headers={"Cache-Control": "private, no-store"},
+        )
+
+    @extend_schema(
+        tags=["Reservations"],
+        summary="Скасувати власне резервування",
+        request=None,
+        responses={200: ReservationSerializer},
+    )
+    @action(detail=True, methods=["post"])
+    def cancel(self, request, pk=None):
+        reservation = self.get_object()
+
+        reservation = cancel_reservation(
+            reservation_id=reservation.pk,
+            user=request.user,
+        )
+
+        serializer = self.get_serializer(reservation)
+
+        return Response(serializer.data)
+
+
+@extend_schema_view(
+    list=extend_schema(
+        tags=["Cancellation Requests"],
+        summary="Отримати список власних звернень",
+    ),
+    retrieve=extend_schema(
+        tags=["Cancellation Requests"],
+        summary="Отримати детальну інформацію про звернення",
+    ),
+)
+class CancellationRequestViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = CancellationRequestSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = DreamPagination
+
+    queryset = (
+        ReservationCancellationRequest.objects
+        .select_related(
+            "reservation",
+            "reservation__dream",
+        )
+    )
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return self.queryset.none()
+
+        return super().get_queryset().filter(
+            requested_by=self.request.user,
+        ).order_by("-created_at", "-id")

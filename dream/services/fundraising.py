@@ -156,4 +156,26 @@ def sync_monobank_jar(*, jar: MonobankJar) -> MonobankJar:
             ]
         )
 
+        fulfill_monobank_dream(jar=locked_jar)
+
         return locked_jar
+
+
+def fulfill_monobank_dream(*, jar: MonobankJar) -> bool:
+    if not jar.is_completed:
+        return False
+
+    now = timezone.now()
+
+    updated = Dream.objects.filter(
+        pk=jar.dream_id,
+        status=Dream.Status.PUBLISHED,
+        fulfillment_method=Dream.FulfillmentMethod.MONOBANK,
+        deleted_at__isnull=True,
+    ).update(
+        status=Dream.Status.FULFILLED,
+        fulfilled_at=jar.completed_at or now,
+        updated_at=now,
+    )
+
+    return bool(updated)
