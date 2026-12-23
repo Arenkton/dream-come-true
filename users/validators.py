@@ -57,6 +57,11 @@ class PasswordPolicyValidator:
 def validate_person_name(value):
     separators = " -'’ʼ"
 
+    if len(value.strip()) < 2:
+        raise ValidationError(
+            "Name must contain at least 2 characters."
+        )
+
     if not any(
         char.isalpha() and char not in separators
         for char in value
