@@ -215,6 +215,10 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "config.openapi_errors.add_api_errors",
+    ],
     "ENUM_NAME_OVERRIDES": {
         "DreamStatusEnum": "dream.models.Dream.Status",
         "ReservationStatusEnum": "dream.models.Reservation.Status",
