@@ -120,7 +120,9 @@ NO_ACTIVE = "Активне резервування вашої мрії не з
 PRIVATE_DREAM = detail("Мрія чужа, видалена або відсутня.", NO_DREAM)
 PUBLIC_DREAM = detail("Доступна лише опублікована й невидалена мрія.", NO_DREAM)
 EDITABLE = detail(
-    "Доступна лише власна невидалена чернетка або опублікована мрія.", NO_DREAM
+    "Мрія відсутня, видалена або недоступна для зміни. Власнику доступні чернетка "
+    "й опублікована мрія. Адміністратору також доступні всі мрії після публікації.",
+    NO_DREAM,
 )
 ACTIVE = json_error(
     "Мрія чужа, видалена, не зарезервована або активного резервування вже немає.",
@@ -338,9 +340,21 @@ ERRORS = {
     "GET dreams/{id}/": {401: PUBLIC_JWT, 404: PUBLIC_DREAM},
     "GET dreams/my/": {401: AUTH, 404: PAGE},
     "GET dreams/saved/": {401: AUTH, 404: PAGE},
-    "GET dreams/{id}/edit/": {401: AUTH, 404: PRIVATE_DREAM},
+    "GET dreams/moderation/": {
+        401: AUTH,
+        403: detail("Потрібні права адміністратора.", "You do not have permission to perform this action."),
+        404: PAGE,
+    },
+    "GET dreams/{id}/edit/": {
+        401: AUTH,
+        404: detail("Мрія відсутня, видалена або недоступна для перегляду форми.", NO_DREAM),
+    },
     "PATCH dreams/{id}/": {400: PATCH_ERROR, 401: AUTH, 404: EDITABLE},
-    "DELETE dreams/{id}/": {401: AUTH, 404: EDITABLE},
+    "DELETE dreams/{id}/": {
+        401: AUTH,
+        404: EDITABLE,
+        409: detail("Повторіть запит після зміни резервування.", "Резервування зараз змінюється. Повторіть запит."),
+    },
     "POST dreams/{id}/publish/": {
         400: PUBLISH,
         401: AUTH,

@@ -1,6 +1,7 @@
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import (
+    APIException,
     NotAuthenticated,
     NotFound,
     ValidationError,
@@ -117,6 +118,23 @@ def _release_reservation(
     resolve_pending_requests(reservation=reservation)
 
     return reservation
+
+
+class ReservationBusy(APIException):
+    status_code = 409
+    default_detail = "Резервування зараз змінюється. Повторіть запит."
+    default_code = "reservation_busy"
+
+
+def release_reservation_for_deletion(*, dream: Dream) -> None:
+    active = dream.reservations.filter(status=Reservation.Status.ACTIVE)
+    # The caller holds the dream lock. A concurrent cancellation may hold
+    # the reservation lock while it waits for the same dream.
+    reservation = active.select_for_update(skip_locked=True).first()
+    if reservation is not None:
+        _release_reservation(reservation=reservation)
+    elif active.exists():
+        raise ReservationBusy()
 
 
 @transaction.atomic

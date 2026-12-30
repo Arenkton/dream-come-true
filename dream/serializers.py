@@ -109,7 +109,7 @@ class DreamWriteSerializer(serializers.ModelSerializer):
 
         if (
             instance
-            and instance.status == Dream.Status.PUBLISHED
+            and instance.status != Dream.Status.DRAFT
             and not hasattr(instance, "monobank_jar")
             and attrs.get("fulfillment_method")
             == Dream.FulfillmentMethod.MONOBANK
@@ -167,7 +167,7 @@ class DreamWriteSerializer(serializers.ModelSerializer):
                 }
             )
 
-        if instance and instance.status == Dream.Status.PUBLISHED:
+        if instance and instance.status != Dream.Status.DRAFT:
             updated_dream = copy(instance)
 
             for field, value in attrs.items():
