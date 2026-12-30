@@ -1,9 +1,9 @@
 from django.utils import timezone
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 from django.db import transaction
@@ -19,6 +19,7 @@ from dream.services.reservation import (
     cancel_reservation,
     create_reservation,
     fulfill_delivery_dream,
+    release_reservation_for_deletion,
 )
 from dream.filters import DreamFilterSerializer, filter_dreams
 from dream.pagination import DreamPagination
@@ -69,9 +70,10 @@ from dream.serializers import (
     ),
     partial_update=extend_schema(
         tags=["Dreams"],
-        summary="Редагувати власну мрію",
+        summary="Редагувати мрію",
         description=(
-            "Доступно для чернеток та опублікованих мрій."
+            "Власник може змінити чернетку або опубліковану мрію. "
+            "Адміністратор може змінити будь-яку мрію після публікації."
         ),
     ),
 )
@@ -139,19 +141,22 @@ class DreamViewSet(viewsets.ModelViewSet):
                 status=Dream.Status.PUBLISHED,
             )
 
-        if self.action in ("my_dreams", "edit", "publish"):
+        if self.action in ("my_dreams", "publish"):
             return queryset.filter(user=user)
 
-        if self.action in ("partial_update", "destroy"):
-            return queryset.select_for_update(
-                of=("self",),
-            ).filter(
-                user=user,
-                status__in=[
-                    Dream.Status.DRAFT,
-                    Dream.Status.PUBLISHED,
-                ],
-            )
+        if self.action == "moderation":
+            return queryset.exclude(status=Dream.Status.DRAFT)
+
+        if self.action in ("edit", "partial_update", "destroy"):
+            allowed = Q(user=user)
+            if self.action != "edit":
+                queryset = queryset.select_for_update(of=("self",))
+                allowed &= Q(
+                    status__in=(Dream.Status.DRAFT, Dream.Status.PUBLISHED)
+                )
+            if user.is_staff:
+                allowed |= ~Q(status=Dream.Status.DRAFT)
+            return queryset.filter(allowed)
 
         if self.action in ("request_cancellation", "fulfill"):
             return queryset.filter(
@@ -172,7 +177,7 @@ class DreamViewSet(viewsets.ModelViewSet):
         if self.action == "retrieve":
             return DreamDetailSerializer
 
-        if self.action == "my_dreams":
+        if self.action in ("my_dreams", "moderation"):
             return MyDreamSerializer
 
         if self.action == "publish":
@@ -196,13 +201,13 @@ class DreamViewSet(viewsets.ModelViewSet):
                 HasCompletedProfile(),
             ]
 
-        if self.action in (
-                "partial_update",
-                "edit",
-                "destroy",
-                "request_cancellation",
-                "fulfill",
-        ):
+        if self.action == "moderation":
+            return [IsAdminUser()]
+
+        if self.action in ("edit", "partial_update", "destroy"):
+            return [IsAuthenticated(), (IsDreamOwner | IsAdminUser)()]
+
+        if self.action in ("request_cancellation", "fulfill"):
             return [
                 IsAuthenticated(),
                 IsDreamOwner(),
@@ -245,6 +250,19 @@ class DreamViewSet(viewsets.ModelViewSet):
 
     @extend_schema(
         tags=["Dreams"],
+        summary="Отримати список мрій для модерації",
+        description=(
+            "Доступно адміністраторам. Включає всі невидалені мрії, "
+            "крім чернеток."
+        ),
+        responses=MyDreamSerializer(many=True),
+    )
+    @action(detail=False, methods=["get"])
+    def moderation(self, request):
+        return self.list(request)
+
+    @extend_schema(
+        tags=["Dreams"],
         summary="Отримати мрію для редагування",
         responses=DreamWriteSerializer,
     )
@@ -282,7 +300,12 @@ class DreamViewSet(viewsets.ModelViewSet):
         return Response(serializer.data)
 
     @extend_schema(
-        summary="Видалити власну мрію",
+        summary="Видалити мрію",
+        description=(
+            "Власник може видалити чернетку або опубліковану мрію. "
+            "Адміністратор може видалити будь-яку мрію після публікації. "
+            "Активне резервування скасовується."
+        ),
         responses={204: None},
     )
     @transaction.atomic
@@ -290,6 +313,8 @@ class DreamViewSet(viewsets.ModelViewSet):
         return super().destroy(request, *args, **kwargs)
 
     def perform_destroy(self, instance):
+        if instance.status == Dream.Status.RESERVED:
+            release_reservation_for_deletion(dream=instance)
         instance.deleted_at = timezone.now()
 
         instance.save(
